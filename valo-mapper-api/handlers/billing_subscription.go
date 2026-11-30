@@ -25,9 +25,8 @@ import (
 func CancelSubscription(w http.ResponseWriter, r *http.Request) {
 	requestID := middleware.GetRequestID(r)
 
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), requestID)
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -83,9 +82,8 @@ func CancelSubscription(w http.ResponseWriter, r *http.Request) {
 func ResumeSubscription(w http.ResponseWriter, r *http.Request) {
 	requestID := middleware.GetRequestID(r)
 
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), requestID)
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
