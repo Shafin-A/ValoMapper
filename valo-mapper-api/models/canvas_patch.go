@@ -177,6 +177,17 @@ func isEntityPatchEntity(entity string) bool {
 	return ok
 }
 
+func resolvePatchID(id, fallbackID, label string) (string, error) {
+	if id == "" {
+		id = fallbackID
+	}
+	if id == "" {
+		return "", invalidPatchError("missing id for %s upsert", label)
+	}
+
+	return id, nil
+}
+
 func decodePatchPayload[T any](entry CanvasPatchEntry) (T, error) {
 	var value T
 
@@ -205,11 +216,9 @@ func agentPatchValues(_ context.Context, _ pgx.Tx, lobbyCode string, entry Canva
 	if err != nil {
 		return nil, err
 	}
-	if p.ID == "" {
-		p.ID = entry.ID
-	}
-	if p.ID == "" {
-		return nil, invalidPatchError("missing id for agent upsert")
+	p.ID, err = resolvePatchID(p.ID, entry.ID, "agent")
+	if err != nil {
+		return nil, err
 	}
 
 	return []any{p.ID, lobbyCode, entry.PhaseIndex, p.AgentName, p.X, p.Y, p.IsAlly, p.IsGray, p.Note}, nil
@@ -220,11 +229,9 @@ func abilityPatchValues(_ context.Context, _ pgx.Tx, lobbyCode string, entry Can
 	if err != nil {
 		return nil, err
 	}
-	if p.ID == "" {
-		p.ID = entry.ID
-	}
-	if p.ID == "" {
-		return nil, invalidPatchError("missing id for ability upsert")
+	p.ID, err = resolvePatchID(p.ID, entry.ID, "ability")
+	if err != nil {
+		return nil, err
 	}
 	if len(p.CurrentPath) > maxPointsPerShape {
 		return nil, invalidPatchError("too many points: %d (max %d)", len(p.CurrentPath), maxPointsPerShape)
@@ -244,11 +251,9 @@ func drawLinePatchValues(_ context.Context, _ pgx.Tx, lobbyCode string, entry Ca
 	if err != nil {
 		return nil, err
 	}
-	if p.ID == "" {
-		p.ID = entry.ID
-	}
-	if p.ID == "" {
-		return nil, invalidPatchError("missing id for draw line upsert")
+	p.ID, err = resolvePatchID(p.ID, entry.ID, "draw line")
+	if err != nil {
+		return nil, err
 	}
 	if len(p.Points) > maxPointsPerShape {
 		return nil, invalidPatchError("too many points: %d (max %d)", len(p.Points), maxPointsPerShape)
@@ -267,11 +272,9 @@ func connectingLinePatchValues(_ context.Context, _ pgx.Tx, lobbyCode string, en
 	if err != nil {
 		return nil, err
 	}
-	if p.ID == "" {
-		p.ID = entry.ID
-	}
-	if p.ID == "" {
-		return nil, invalidPatchError("missing id for connecting line upsert")
+	p.ID, err = resolvePatchID(p.ID, entry.ID, "connecting line")
+	if err != nil {
+		return nil, err
 	}
 
 	for _, img := range p.UploadedImages {
@@ -295,11 +298,9 @@ func textPatchValues(_ context.Context, _ pgx.Tx, lobbyCode string, entry Canvas
 	if err != nil {
 		return nil, err
 	}
-	if p.ID == "" {
-		p.ID = entry.ID
-	}
-	if p.ID == "" {
-		return nil, invalidPatchError("missing id for text upsert")
+	p.ID, err = resolvePatchID(p.ID, entry.ID, "text")
+	if err != nil {
+		return nil, err
 	}
 
 	var spansJSON any
@@ -327,11 +328,9 @@ func imagePatchValues(ctx context.Context, tx pgx.Tx, lobbyCode string, entry Ca
 	if err != nil {
 		return nil, err
 	}
-	if p.ID == "" {
-		p.ID = entry.ID
-	}
-	if p.ID == "" {
-		return nil, invalidPatchError("missing id for image upsert")
+	p.ID, err = resolvePatchID(p.ID, entry.ID, "image")
+	if err != nil {
+		return nil, err
 	}
 
 	if p.Src == "" {
@@ -359,11 +358,9 @@ func toolIconPatchValues(_ context.Context, _ pgx.Tx, lobbyCode string, entry Ca
 	if err != nil {
 		return nil, err
 	}
-	if p.ID == "" {
-		p.ID = entry.ID
-	}
-	if p.ID == "" {
-		return nil, invalidPatchError("missing id for tool icon upsert")
+	p.ID, err = resolvePatchID(p.ID, entry.ID, "tool icon")
+	if err != nil {
+		return nil, err
 	}
 
 	return []any{
