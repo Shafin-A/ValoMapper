@@ -15,6 +15,10 @@ import (
 
 const integrationTestDBLockKey int64 = 4891375021
 
+func strPtr(s string) *string {
+	return &s
+}
+
 func setupTestDB(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 

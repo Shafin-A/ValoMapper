@@ -6,21 +6,18 @@ import (
 	"testing"
 	"time"
 	"valo-mapper-api/models"
+	"valo-mapper-api/utils"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
-
-func strPtr(s string) *string {
-	return &s
-}
 
 func CreateTestUser(t testing.TB, pool *pgxpool.Pool, firebaseUID string) *models.User {
 	t.Helper()
 
 	user := &models.User{
-		FirebaseUID:   strPtr(firebaseUID),
-		Email:         strPtr("test@example.com"),
-		Name:          strPtr("Test User"),
+		FirebaseUID:   utils.StrPtr(firebaseUID),
+		Email:         utils.StrPtr("test@example.com"),
+		Name:          utils.StrPtr("Test User"),
 		EmailVerified: true,
 		CreatedAt:     time.Now(),
 		UpdatedAt:     time.Now(),

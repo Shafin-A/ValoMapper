@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"valo-mapper-api/models"
+	"valo-mapper-api/utils"
 	"valo-mapper-api/valorant"
 
 	"github.com/jackc/pgerrcode"
@@ -84,9 +85,9 @@ func (us *UserService) CreateUser(req CreateUserRequest) (*models.User, error) {
 	}
 
 	user := &models.User{
-		FirebaseUID:   strPtr(req.FirebaseUID),
-		Name:          strPtr(req.Name),
-		Email:         strPtr(req.Email),
+		FirebaseUID:   utils.StrPtr(req.FirebaseUID),
+		Name:          utils.StrPtr(req.Name),
+		Email:         utils.StrPtr(req.Email),
 		EmailVerified: false,
 	}
 
@@ -170,10 +171,6 @@ func (us *UserService) EnrichUserBillingState(user *models.User) {
 	}
 
 	user.PremiumTrialDaysLeft = &remainingDays
-}
-
-func strPtr(s string) *string {
-	return &s
 }
 
 func (us *UserService) DeleteUser(user *models.User, firebaseAuth FirebaseUserDeleter) error {

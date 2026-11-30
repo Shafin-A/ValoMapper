@@ -10,6 +10,10 @@ import (
 	"valo-mapper-api/testutils"
 )
 
+func strPtr(s string) *string {
+	return &s
+}
+
 func newTestAuthenticatedUser() *models.User {
 	id := 7
 	uid := "test-firebase-uid"

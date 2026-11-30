@@ -9,10 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func strPtr(s string) *string {
-	return &s
-}
-
 type User struct {
 	ID                              int        `json:"id"`
 	FirebaseUID                     *string    `json:"firebaseUid,omitempty"`

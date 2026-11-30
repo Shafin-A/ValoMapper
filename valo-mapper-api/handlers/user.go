@@ -28,10 +28,6 @@ type UpdateUserSubscriptionRequest struct {
 	IsSubscribed *bool   `json:"isSubscribed"`
 }
 
-func strPtr(s string) *string {
-	return &s
-}
-
 // CreateUser godoc
 // @Summary Create user profile
 // @Description Creates a user profile linked to the authenticated Firebase UID.
