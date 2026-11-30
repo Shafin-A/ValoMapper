@@ -377,9 +377,19 @@ func setLobbyUpdatedAt(ctx context.Context, tx pgx.Tx, lobbyCode string) error {
 	return err
 }
 
+func requirePatchAction(entry CanvasPatchEntry, label string, allowed ...string) error {
+	for _, action := range allowed {
+		if strings.EqualFold(entry.Action, action) {
+			return nil
+		}
+	}
+
+	return invalidPatchError("invalid action for %s patch: %s", label, entry.Action)
+}
+
 func applyMapPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry CanvasPatchEntry) error {
-	if !strings.EqualFold(entry.Action, "update") && !strings.EqualFold(entry.Action, "set") && !strings.EqualFold(entry.Action, "change") {
-		return invalidPatchError("invalid action for map patch: %s", entry.Action)
+	if err := requirePatchAction(entry, "map", "update", "set", "change"); err != nil {
+		return err
 	}
 
 	if entry.Payload == nil {
@@ -408,8 +418,8 @@ func applyMapPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry Canva
 }
 
 func applyMapSidePatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry CanvasPatchEntry) error {
-	if !strings.EqualFold(entry.Action, "update") && !strings.EqualFold(entry.Action, "set") {
-		return invalidPatchError("invalid action for side patch: %s", entry.Action)
+	if err := requirePatchAction(entry, "side", "update", "set"); err != nil {
+		return err
 	}
 
 	var mapSide string
@@ -443,8 +453,8 @@ func applyMapSidePatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry C
 }
 
 func applyPhasePatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry CanvasPatchEntry) error {
-	if !strings.EqualFold(entry.Action, "update") && !strings.EqualFold(entry.Action, "set") {
-		return invalidPatchError("invalid action for phase patch: %s", entry.Action)
+	if err := requirePatchAction(entry, "phase", "update", "set"); err != nil {
+		return err
 	}
 
 	phaseIndex := entry.PhaseIndex
@@ -467,8 +477,8 @@ func applyPhasePatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry Can
 }
 
 func applyEditedPhasesPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry CanvasPatchEntry) error {
-	if !strings.EqualFold(entry.Action, "update") && !strings.EqualFold(entry.Action, "set") {
-		return invalidPatchError("invalid action for edited_phases patch: %s", entry.Action)
+	if err := requirePatchAction(entry, "edited_phases", "update", "set"); err != nil {
+		return err
 	}
 
 	edited, ok := entry.Payload["editedPhases"]
@@ -507,8 +517,8 @@ func applyEditedPhasesPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, en
 }
 
 func applyCanvasClearPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry CanvasPatchEntry) error {
-	if !strings.EqualFold(entry.Action, "clear") && !strings.EqualFold(entry.Action, "reset") {
-		return invalidPatchError("invalid action for canvas patch: %s", entry.Action)
+	if err := requirePatchAction(entry, "canvas", "clear", "reset"); err != nil {
+		return err
 	}
 
 	resetAll := false
@@ -585,31 +595,35 @@ func applyCanvasClearPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, ent
 	return err
 }
 
-func applyAgentsSettingsPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry CanvasPatchEntry) error {
-	if !strings.EqualFold(entry.Action, "update") && !strings.EqualFold(entry.Action, "set") {
-		return invalidPatchError("invalid action for agents_settings patch: %s", entry.Action)
+func decodeSettingsPatch(entry CanvasPatchEntry, label, payloadKey string) ([]byte, error) {
+	if err := requirePatchAction(entry, label, "update", "set"); err != nil {
+		return nil, err
 	}
 
 	if entry.Payload == nil {
-		return invalidPatchError("payload required for agents_settings patch")
+		return nil, invalidPatchError("payload required for %s patch", label)
 	}
 
-	data, ok := entry.Payload["agentsSettings"]
+	data, ok := entry.Payload[payloadKey]
 	if !ok {
-		return invalidPatchError("agentsSettings payload is required")
+		return nil, invalidPatchError("%s payload is required", payloadKey)
 	}
 
 	payloadJSON, err := json.Marshal(data)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	var settings IconSettings
 	if err := json.Unmarshal(payloadJSON, &settings); err != nil {
-		return invalidPatchError("invalid payload: %v", err)
+		return nil, invalidPatchError("invalid payload: %v", err)
 	}
 
-	settingsJSON, err := json.Marshal(settings)
+	return json.Marshal(settings)
+}
+
+func applyAgentsSettingsPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry CanvasPatchEntry) error {
+	settingsJSON, err := decodeSettingsPatch(entry, "agents_settings", "agentsSettings")
 	if err != nil {
 		return err
 	}
@@ -619,30 +633,7 @@ func applyAgentsSettingsPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, 
 }
 
 func applyAbilitiesSettingsPatch(ctx context.Context, tx pgx.Tx, lobbyCode string, entry CanvasPatchEntry) error {
-	if !strings.EqualFold(entry.Action, "update") && !strings.EqualFold(entry.Action, "set") {
-		return invalidPatchError("invalid action for abilities_settings patch: %s", entry.Action)
-	}
-
-	if entry.Payload == nil {
-		return invalidPatchError("payload required for abilities_settings patch")
-	}
-
-	data, ok := entry.Payload["abilitiesSettings"]
-	if !ok {
-		return invalidPatchError("abilitiesSettings payload is required")
-	}
-
-	payloadJSON, err := json.Marshal(data)
-	if err != nil {
-		return err
-	}
-
-	var settings IconSettings
-	if err := json.Unmarshal(payloadJSON, &settings); err != nil {
-		return invalidPatchError("invalid payload: %v", err)
-	}
-
-	settingsJSON, err := json.Marshal(settings)
+	settingsJSON, err := decodeSettingsPatch(entry, "abilities_settings", "abilitiesSettings")
 	if err != nil {
 		return err
 	}
