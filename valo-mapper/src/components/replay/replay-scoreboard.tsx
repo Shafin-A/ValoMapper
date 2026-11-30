@@ -9,6 +9,7 @@ import {
   getPlayerHpBarColor,
   getPlayerHpTone,
   getReplayAbilityDisplays,
+  getReplayAbilityState,
   getReplayArmor,
   getReplayBuyPhaseUtilityCastTimes,
   getReplayPlayerState,
@@ -80,79 +81,19 @@ const AbilityCell = ({
   currentTimeMs: number;
 }) => {
   const t = useTranslations("replay.scoreboard");
-  const castTimes =
-    ability.castTimesMs ??
-    (ability.castTimeMs !== undefined ? [ability.castTimeMs] : []);
-  const usedCount = castTimes.filter((timeMs) => timeMs <= currentTimeMs).length;
-  const isUltimate = ability.slot === "Ultimate";
-  const ultimateTimeline = ability.ultimateTimeline;
-  const ultimatePoint = ultimateTimeline?.length
-    ? ([...ultimateTimeline]
-        .reverse()
-        .find((point) => point.timeMs <= currentTimeMs) ?? ultimateTimeline[0])
-    : undefined;
-  const ultimateCost = ability.ultimateCost ?? 0;
-  const ultimatePoints = ultimatePoint
-    ? Math.max(
-        0,
-        Math.min(
-          ultimateCost > 0 ? ultimateCost : ultimatePoint.points,
-          ultimatePoint.points,
-        ),
-      )
-    : 0;
-  const ultimateActive = ultimatePoint?.active ?? false;
-  const ultimateReady =
-    ultimateActive ||
-    (ultimateCost > 0 ? ultimatePoints >= ultimateCost : ultimatePoints > 0);
-
-  const totalCharges = ability.charges ?? 0;
-  const maxCharges = isUltimate
-    ? ultimatePoint
-      ? ultimateCost
-      : 0
-    : totalCharges;
-  const chargeTimeline = ability.chargeTimeline;
-  const timelinePoint = chargeTimeline
-    ? ([...chargeTimeline]
-        .reverse()
-        .find((point) => point.timeMs <= currentTimeMs) ?? chargeTimeline[0])
-    : undefined;
-  const remaining = isUltimate
-    ? ultimatePoint
-      ? ultimateActive
-        ? maxCharges
-        : ultimatePoints
-      : Math.max(0, maxCharges - usedCount)
-    : timelinePoint
-      ? Math.max(
-          0,
-          Math.min(maxCharges || timelinePoint.charges, timelinePoint.charges),
-        )
-      : Math.max(0, maxCharges - usedCount);
-  const cooldown = ability.cooldowns?.find(
-    (window) =>
-      window.startTimeMs <= currentTimeMs && currentTimeMs < window.endTimeMs,
-  );
-  const cooldownSeconds = cooldown
-    ? Math.max(1, Math.ceil((cooldown.endTimeMs - currentTimeMs) / 1000))
-    : 0;
-
-  let depleted: boolean;
-  if (isUltimate && ultimatePoint) {
-    depleted = !ultimateReady;
-  } else {
-    depleted = timelinePoint
-      ? remaining === 0
-      : maxCharges > 0
-        ? remaining === 0
-        : usedCount > 0;
-  }
-  if (cooldown) {
-    // Timer cooldowns always make the ability unavailable. A recharge window
-    // only does so when the last charge was used.
-    depleted = !cooldown.recharge || maxCharges === 0 || remaining === 0;
-  }
+  const {
+    isUltimate,
+    ultimatePoint,
+    ultimateCost,
+    ultimatePoints,
+    ultimateActive,
+    ultimateReady,
+    maxCharges,
+    remaining,
+    cooldown,
+    cooldownSeconds,
+    depleted,
+  } = getReplayAbilityState(ability, currentTimeMs);
 
   let status: string;
   if (isUltimate && ultimatePoint) {
