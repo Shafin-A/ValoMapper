@@ -53,9 +53,8 @@ type BulkDeleteStrategiesResponse struct {
 // @Security BearerAuth
 // @Router /api/strategies/library [get]
 func GetStrategyLibrary(w http.ResponseWriter, r *http.Request) {
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -90,9 +89,8 @@ func GetStrategyLibrary(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Router /api/strategies/tags [get]
 func GetStrategyTags(w http.ResponseWriter, r *http.Request) {
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -123,9 +121,8 @@ func GetStrategyTags(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Router /api/strategies/{id}/duplicate [post]
 func DuplicateStrategy(w http.ResponseWriter, r *http.Request) {
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -169,9 +166,8 @@ type BulkUpdateStrategiesRequest struct {
 // @Security BearerAuth
 // @Router /api/strategies/bulk [patch]
 func BulkUpdateStrategies(w http.ResponseWriter, r *http.Request) {
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -250,9 +246,8 @@ type BulkDeleteStrategiesRequest struct {
 // @Security BearerAuth
 // @Router /api/strategies/bulk-delete [post]
 func BulkDeleteStrategies(w http.ResponseWriter, r *http.Request) {
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 

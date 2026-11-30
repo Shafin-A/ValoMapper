@@ -40,9 +40,8 @@ type UpdateFolderRequest struct {
 // @Security BearerAuth
 // @Router /api/folders [post]
 func CreateFolder(w http.ResponseWriter, r *http.Request) {
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -81,9 +80,8 @@ func CreateFolder(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Router /api/folders [get]
 func GetFolders(w http.ResponseWriter, r *http.Request) {
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 	folders, err := folderService.GetFolders(user.ID)
@@ -112,9 +110,8 @@ func GetFolders(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Router /api/folders/{id} [patch]
 func UpdateFolder(w http.ResponseWriter, r *http.Request) {
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -156,9 +153,8 @@ func UpdateFolder(w http.ResponseWriter, r *http.Request) {
 // @Security BearerAuth
 // @Router /api/folders/{id} [delete]
 func DeleteFolder(w http.ResponseWriter, r *http.Request) {
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
