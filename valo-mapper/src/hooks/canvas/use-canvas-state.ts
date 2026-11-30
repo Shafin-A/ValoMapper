@@ -7,7 +7,6 @@ import {
   usePhaseTransitions,
 } from "@/hooks/canvas";
 import { useCanvasPatch } from "@/hooks/canvas/use-canvas-patch";
-import type { PhaseStateUpdate } from "@/hooks/canvas/use-phase-manager";
 import {
   normalizeEditedPhases,
   phaseHasContent,
@@ -19,28 +18,10 @@ import {
   type CanvasEntitiesSnapshot,
 } from "@/contexts/canvas-entity-contexts";
 import { enqueueCanvasPhaseSnapshot } from "@/lib/canvas-patches";
-import {
-  AbilityCanvas,
-  AgentCanvas,
-  ConnectingLine,
-  DrawLine,
-  ImageCanvas,
-  MapOption,
-  MapSide,
-  PhaseState,
-  TextCanvas,
-  ToolIconCanvas,
-  UndoableState,
-} from "@/lib/types";
+import { PhaseState, UndoableState } from "@/lib/types";
 import { MAP_SIZE, VIRTUAL_WIDTH, VIRTUAL_HEIGHT } from "@/lib/consts";
 import { useParams } from "next/navigation";
-import {
-  SetStateAction,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { parseTimestamp } from "@/lib/utils";
 
 interface UseCanvasStateOptions {
@@ -67,6 +48,18 @@ type PendingHistorySeed =
       scope: string;
       source: "current";
     };
+
+const useRevisionedCallback = <Args extends unknown[]>(
+  callback: (...args: Args) => void,
+  bumpRevision: () => void,
+) =>
+  useCallback(
+    (...args: Args) => {
+      bumpRevision();
+      callback(...args);
+    },
+    [bumpRevision, callback],
+  );
 
 export const useCanvasState = ({
   initialPhaseCount,
@@ -185,60 +178,33 @@ export const useCanvasState = ({
   const setTextsOnCanvasBase = canvasItems.setTextsOnCanvas;
   const setToolIconsOnCanvasBase = canvasItems.setToolIconsOnCanvas;
 
-  const wrappedSetAgentsOnCanvas = useCallback(
-    (value: SetStateAction<AgentCanvas[]>) => {
-      bumpRevision();
-      setAgentsOnCanvasBase(value);
-    },
-    [bumpRevision, setAgentsOnCanvasBase],
+  const wrappedSetAgentsOnCanvas = useRevisionedCallback(
+    setAgentsOnCanvasBase,
+    bumpRevision,
   );
-
-  const wrappedSetAbilitiesOnCanvas = useCallback(
-    (value: SetStateAction<AbilityCanvas[]>) => {
-      bumpRevision();
-      setAbilitiesOnCanvasBase(value);
-    },
-    [bumpRevision, setAbilitiesOnCanvasBase],
+  const wrappedSetAbilitiesOnCanvas = useRevisionedCallback(
+    setAbilitiesOnCanvasBase,
+    bumpRevision,
   );
-
-  const wrappedSetDrawLines = useCallback(
-    (value: SetStateAction<DrawLine[]>) => {
-      bumpRevision();
-      setDrawLinesBase(value);
-    },
-    [bumpRevision, setDrawLinesBase],
+  const wrappedSetDrawLines = useRevisionedCallback(
+    setDrawLinesBase,
+    bumpRevision,
   );
-
-  const wrappedSetConnectingLines = useCallback(
-    (value: SetStateAction<ConnectingLine[]>) => {
-      bumpRevision();
-      setConnectingLinesBase(value);
-    },
-    [bumpRevision, setConnectingLinesBase],
+  const wrappedSetConnectingLines = useRevisionedCallback(
+    setConnectingLinesBase,
+    bumpRevision,
   );
-
-  const wrappedSetImagesOnCanvas = useCallback(
-    (value: SetStateAction<ImageCanvas[]>) => {
-      bumpRevision();
-      setImagesOnCanvasBase(value);
-    },
-    [bumpRevision, setImagesOnCanvasBase],
+  const wrappedSetImagesOnCanvas = useRevisionedCallback(
+    setImagesOnCanvasBase,
+    bumpRevision,
   );
-
-  const wrappedSetTextsOnCanvas = useCallback(
-    (value: SetStateAction<TextCanvas[]>) => {
-      bumpRevision();
-      setTextsOnCanvasBase(value);
-    },
-    [bumpRevision, setTextsOnCanvasBase],
+  const wrappedSetTextsOnCanvas = useRevisionedCallback(
+    setTextsOnCanvasBase,
+    bumpRevision,
   );
-
-  const wrappedSetToolIconsOnCanvas = useCallback(
-    (value: SetStateAction<ToolIconCanvas[]>) => {
-      bumpRevision();
-      setToolIconsOnCanvasBase(value);
-    },
-    [bumpRevision, setToolIconsOnCanvasBase],
+  const wrappedSetToolIconsOnCanvas = useRevisionedCallback(
+    setToolIconsOnCanvasBase,
+    bumpRevision,
   );
 
   const getCurrentState = useCallback((): UndoableState => {
@@ -328,78 +294,45 @@ export const useCanvasState = ({
     onSettled(getCurrentState());
   }, [historyReplayCommitTick, getCurrentState]);
 
-  const wrappedUpdateCurrentPhase = useCallback(
-    (updates: PhaseStateUpdate) => {
-      bumpRevision();
-      updateCurrentPhaseBase(updates);
-    },
-    [bumpRevision, updateCurrentPhaseBase],
+  const wrappedUpdateCurrentPhase = useRevisionedCallback(
+    updateCurrentPhaseBase,
+    bumpRevision,
+  );
+  const wrappedSwitchToPhase = useRevisionedCallback(
+    switchToPhaseBase,
+    bumpRevision,
+  );
+  const wrappedDuplicatePhase = useRevisionedCallback(
+    duplicatePhaseBase,
+    bumpRevision,
+  );
+  const wrappedDeletePhase = useRevisionedCallback(
+    deletePhaseBase,
+    bumpRevision,
+  );
+  const wrappedSetCurrentPhaseIndex = useRevisionedCallback(
+    setCurrentPhaseIndexBase,
+    bumpRevision,
+  );
+  const wrappedSetPhases = useRevisionedCallback(
+    setPhasesBase,
+    bumpRevision,
+  );
+  const wrappedResetAllPhases = useRevisionedCallback(
+    resetAllPhasesBase,
+    bumpRevision,
+  );
+  const wrappedSetSelectedMap = useRevisionedCallback(
+    setSelectedMapBase,
+    bumpRevision,
+  );
+  const wrappedSetMapSide = useRevisionedCallback(
+    setMapSideBase,
+    bumpRevision,
   );
 
-  const wrappedSwitchToPhase = useCallback(
-    (index: number) => {
-      bumpRevision();
-      switchToPhaseBase(index);
-    },
-    [bumpRevision, switchToPhaseBase],
-  );
-
-  const wrappedDuplicatePhase = useCallback(
-    (index: number) => {
-      bumpRevision();
-      duplicatePhaseBase(index);
-    },
-    [bumpRevision, duplicatePhaseBase],
-  );
-
-  const wrappedDeletePhase = useCallback(
-    (index: number) => {
-      bumpRevision();
-      deletePhaseBase(index);
-    },
-    [bumpRevision, deletePhaseBase],
-  );
-
-  const wrappedSetCurrentPhaseIndex = useCallback(
-    (index: number) => {
-      bumpRevision();
-      setCurrentPhaseIndexBase(index);
-    },
-    [bumpRevision, setCurrentPhaseIndexBase],
-  );
-
-  const wrappedSetPhases = useCallback(
-    (value: PhaseState[] | ((prev: PhaseState[]) => PhaseState[])) => {
-      bumpRevision();
-      setPhasesBase(value);
-    },
-    [bumpRevision, setPhasesBase],
-  );
-
-  const wrappedResetAllPhases = useCallback(() => {
-    bumpRevision();
-    resetAllPhasesBase();
-  }, [bumpRevision, resetAllPhasesBase]);
-
-  const wrappedSetSelectedMap = useCallback(
-    (value: SetStateAction<MapOption>) => {
-      bumpRevision();
-      setSelectedMapBase(value);
-    },
-    [bumpRevision, setSelectedMapBase],
-  );
-
-  const wrappedSetMapSide = useCallback(
-    (value: SetStateAction<MapSide>) => {
-      bumpRevision();
-      setMapSideBase(value);
-    },
-    [bumpRevision, setMapSideBase],
-  );
-
-  const wrappedUpdateAgentsSettings = useCallback(
+  const updateAgentsSettingsWithPatch = useCallback(
     (settings: Parameters<typeof updateAgentsSettings>[0]) => {
-      bumpRevision();
       const newSettings = { ...agentsSettings, ...settings };
 
       updateAgentsSettings(settings);
@@ -413,16 +346,18 @@ export const useCanvasState = ({
     },
     [
       agentsSettings,
-      bumpRevision,
       updateAgentsSettings,
       phaseManager.currentPhaseIndex,
       enqueueCanvasPatchEntry,
     ],
   );
+  const wrappedUpdateAgentsSettings = useRevisionedCallback(
+    updateAgentsSettingsWithPatch,
+    bumpRevision,
+  );
 
-  const wrappedUpdateAbilitiesSettings = useCallback(
+  const updateAbilitiesSettingsWithPatch = useCallback(
     (settings: Parameters<typeof updateAbilitiesSettings>[0]) => {
-      bumpRevision();
       const newSettings = { ...abilitiesSettings, ...settings };
 
       updateAbilitiesSettings(settings);
@@ -436,11 +371,14 @@ export const useCanvasState = ({
     },
     [
       abilitiesSettings,
-      bumpRevision,
       updateAbilitiesSettings,
       phaseManager.currentPhaseIndex,
       enqueueCanvasPatchEntry,
     ],
+  );
+  const wrappedUpdateAbilitiesSettings = useRevisionedCallback(
+    updateAbilitiesSettingsWithPatch,
+    bumpRevision,
   );
 
   const historyManager = useHistoryManager({
