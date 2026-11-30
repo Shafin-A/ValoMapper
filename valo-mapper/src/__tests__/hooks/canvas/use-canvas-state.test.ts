@@ -694,6 +694,61 @@ describe("useCanvasState", () => {
     expect(phaseManager.setPhases).not.toHaveBeenCalled();
   });
 
+  it("does not rehydrate when the lobby cache refreshes with the same updatedAt", async () => {
+    const lobbyState: UndoableState = {
+      phases: createEmptyPhases(),
+      selectedMap: baseMap,
+      mapSide: "defense",
+      currentPhaseIndex: 0,
+      editedPhases: [],
+      agentsSettings: baseSettings,
+      abilitiesSettings: baseSettings,
+    };
+    const updatedAt = new Date("2024-01-02T00:00:00Z");
+    const lobbyData = {
+      lobbyCode: "ABCD",
+      createdAt: new Date("2024-01-01T00:00:00Z"),
+      updatedAt,
+      canvasState: lobbyState,
+    };
+
+    mockUseLobby.mockReturnValue({
+      data: lobbyData,
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    const { result, rerender } = renderHook(() => useCanvasState());
+
+    await waitFor(() => {
+      const phaseManager = mockUsePhaseManager.mock.results[0]?.value as {
+        setPhases: jest.Mock;
+      };
+      expect(phaseManager.setPhases).toHaveBeenCalled();
+    });
+
+    const phaseManager = mockUsePhaseManager.mock.results[0]?.value as {
+      setPhases: jest.Mock;
+    };
+    phaseManager.setPhases.mockClear();
+    (result.current.resetHistory as jest.Mock).mockClear();
+
+    mockUseLobby.mockReturnValue({
+      data: { ...lobbyData },
+      isLoading: false,
+      isError: false,
+      error: null,
+    });
+
+    await act(async () => {
+      rerender();
+    });
+
+    expect(phaseManager.setPhases).not.toHaveBeenCalled();
+    expect(result.current.resetHistory).not.toHaveBeenCalled();
+  });
+
   it("advances the state revision on canvas changes", () => {
     mockUseLobby.mockReturnValue({
       data: undefined,

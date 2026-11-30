@@ -20,9 +20,14 @@ export const useUpdateLobby = (lobbyCode: string) => {
       failureCount < 1 && error instanceof ApiError && error.status === 409,
     retryDelay: 500,
     onSuccess: (data) => {
-      if (lobbyCode) {
-        queryClient.setQueryData(queryKeys.lobby(lobbyCode), data);
-      }
+      if (!lobbyCode) return;
+
+      // Keep the local full-state write from looking like a remote update.
+      queryClient.setQueryData<Lobby>(
+        queryKeys.lobby(lobbyCode),
+        (previous) =>
+          previous ? { ...data, updatedAt: previous.updatedAt } : data,
+      );
     },
     onError: (error) => {
       toast.error(t("failed", { error: error.message }));
