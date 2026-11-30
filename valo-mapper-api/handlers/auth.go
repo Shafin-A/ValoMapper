@@ -43,6 +43,16 @@ func currentUser(r *http.Request) (*models.User, error) {
 	return authenticateRequest(r, firebaseAuthClient)
 }
 
+func requireUser(w http.ResponseWriter, r *http.Request) (*models.User, bool) {
+	user, err := currentUser(r)
+	if err != nil {
+		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), middleware.GetRequestID(r))
+		return nil, false
+	}
+
+	return user, true
+}
+
 func currentOptionalUser(r *http.Request) (*models.User, error) {
 	if user := UserFromContext(r.Context()); user != nil {
 		return user, nil

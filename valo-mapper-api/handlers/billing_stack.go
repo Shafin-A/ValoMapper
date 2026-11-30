@@ -29,9 +29,8 @@ import (
 func GetStackMembers(w http.ResponseWriter, r *http.Request) {
 	requestID := middleware.GetRequestID(r)
 
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), requestID)
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 	ownerUserID, canManage, err := stackService.GetStackViewContext(user)
@@ -80,9 +79,8 @@ func GetStackMembers(w http.ResponseWriter, r *http.Request) {
 func InviteStackMember(w http.ResponseWriter, r *http.Request) {
 	requestID := middleware.GetRequestID(r)
 
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), requestID)
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -117,9 +115,8 @@ func InviteStackMember(w http.ResponseWriter, r *http.Request) {
 func RemoveStackMember(w http.ResponseWriter, r *http.Request) {
 	requestID := middleware.GetRequestID(r)
 
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), requestID)
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -153,9 +150,8 @@ func RemoveStackMember(w http.ResponseWriter, r *http.Request) {
 func AcceptStackInvite(w http.ResponseWriter, r *http.Request) {
 	requestID := middleware.GetRequestID(r)
 
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), requestID)
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -214,9 +210,8 @@ func AcceptStackInvite(w http.ResponseWriter, r *http.Request) {
 func LeaveStack(w http.ResponseWriter, r *http.Request) {
 	requestID := middleware.GetRequestID(r)
 
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), requestID)
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 	if err := stackService.LeaveStack(user); err != nil {
@@ -247,9 +242,8 @@ func LeaveStack(w http.ResponseWriter, r *http.Request) {
 func DeclineStackInvite(w http.ResponseWriter, r *http.Request) {
 	requestID := middleware.GetRequestID(r)
 
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), requestID)
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 
@@ -279,9 +273,8 @@ func DeclineStackInvite(w http.ResponseWriter, r *http.Request) {
 func GetPendingStackInvites(w http.ResponseWriter, r *http.Request) {
 	requestID := middleware.GetRequestID(r)
 
-	user, err := currentUser(r)
-	if err != nil {
-		utils.SendJSONError(w, utils.NewUnauthorized("Authentication failed"), requestID)
+	user, ok := requireUser(w, r)
+	if !ok {
 		return
 	}
 	invites, err := stackService.GetPendingInvites(user.ID)
