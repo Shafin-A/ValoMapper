@@ -62,6 +62,25 @@ func (u *User) capturePersonalBillingState() {
 	u.PersonalSubscriptionPlan = u.SubscriptionPlan
 }
 
+func (u *User) applyPersonalBillingState(
+	isSubscribed bool,
+	subscriptionEndedAt, subscriptionTrialEndsAt *time.Time,
+	subscriptionPlan *string,
+) {
+	u.PersonalIsSubscribed = isSubscribed
+	if isSubscribed {
+		u.HasEverPersonalSubscription = true
+	}
+	u.PersonalSubscriptionEndedAt = subscriptionEndedAt
+	u.PersonalSubscriptionTrialEndsAt = subscriptionTrialEndsAt
+	u.PersonalSubscriptionPlan = subscriptionPlan
+
+	u.IsSubscribed = u.PersonalIsSubscribed
+	u.SubscriptionEndedAt = u.PersonalSubscriptionEndedAt
+	u.SubscriptionTrialEndsAt = u.PersonalSubscriptionTrialEndsAt
+	u.SubscriptionPlan = u.PersonalSubscriptionPlan
+}
+
 func (u *User) applyEffectiveSubscriptionState(
 	hasStackAccess bool,
 	stackSubscriptionEndedAt, stackSubscriptionStartedAt *time.Time,
@@ -393,24 +412,24 @@ func (u *User) UpdateSubscriptionStatus(isSubscribed bool, subscriptionEndedAt *
 		RETURNING updated_at
 	`, isSubscribed, subscriptionEndedAt, u.ID).Scan(&u.UpdatedAt)
 
-	if err == nil {
-		u.PersonalIsSubscribed = isSubscribed
-		if isSubscribed {
-			u.HasEverPersonalSubscription = true
-		}
-		u.PersonalSubscriptionEndedAt = subscriptionEndedAt
-		if !isSubscribed {
-			u.PersonalSubscriptionTrialEndsAt = nil
-			u.PersonalSubscriptionPlan = nil
-		}
-		u.IsSubscribed = u.PersonalIsSubscribed
-		u.SubscriptionEndedAt = u.PersonalSubscriptionEndedAt
-		u.SubscriptionTrialEndsAt = u.PersonalSubscriptionTrialEndsAt
-		u.SubscriptionPlan = u.PersonalSubscriptionPlan
-		return u.refreshEffectiveSubscriptionState()
+	if err != nil {
+		return err
 	}
 
-	return err
+	trialEndsAt := u.PersonalSubscriptionTrialEndsAt
+	plan := u.PersonalSubscriptionPlan
+	if !isSubscribed {
+		trialEndsAt = nil
+		plan = nil
+	}
+	u.applyPersonalBillingState(
+		isSubscribed,
+		subscriptionEndedAt,
+		trialEndsAt,
+		plan,
+	)
+
+	return u.refreshEffectiveSubscriptionState()
 }
 
 func (u *User) ClaimPremiumTrial() (bool, error) {
@@ -549,17 +568,12 @@ func (u *User) UpdateStripeBillingState(
 
 	u.StripeCustomerID = stripeCustomerID
 	u.StripeSubscriptionID = stripeSubscriptionID
-	u.PersonalIsSubscribed = isSubscribed
-	if isSubscribed {
-		u.HasEverPersonalSubscription = true
-	}
-	u.PersonalSubscriptionEndedAt = subscriptionEndedAt
-	u.PersonalSubscriptionTrialEndsAt = subscriptionTrialEndsAt
-	u.PersonalSubscriptionPlan = subscriptionPlan
-	u.IsSubscribed = u.PersonalIsSubscribed
-	u.SubscriptionEndedAt = u.PersonalSubscriptionEndedAt
-	u.SubscriptionTrialEndsAt = u.PersonalSubscriptionTrialEndsAt
-	u.SubscriptionPlan = u.PersonalSubscriptionPlan
+	u.applyPersonalBillingState(
+		isSubscribed,
+		subscriptionEndedAt,
+		subscriptionTrialEndsAt,
+		subscriptionPlan,
+	)
 
 	return u.refreshEffectiveSubscriptionState()
 }
