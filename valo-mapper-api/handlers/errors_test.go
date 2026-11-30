@@ -20,6 +20,17 @@ func TestSendServiceError(t *testing.T) {
 		{"known not found", services.ErrStrategyNotFound, http.StatusNotFound},
 		{"known forbidden", services.ErrStrategyAccessDenied, http.StatusForbidden},
 		{"known conflict", services.ErrStrategyAlreadySaved, http.StatusConflict},
+		{"not in stack", services.ErrNotInStack, http.StatusForbidden},
+		{"not stack owner", services.ErrNotStackOwner, http.StatusForbidden},
+		{"stack firebase uid needed", services.ErrStackFirebaseUIDNeeded, http.StatusBadRequest},
+		{"stack user not found", services.ErrStackUserNotFound, http.StatusNotFound},
+		{"cannot invite self", services.ErrCannotInviteSelf, http.StatusBadRequest},
+		{"target already in stack", services.ErrTargetAlreadyInStack, http.StatusConflict},
+		{"target already invited", services.ErrTargetAlreadyInvited, http.StatusConflict},
+		{"stack full", services.ErrStackFull, http.StatusUnprocessableEntity},
+		{"stack member not found", services.ErrStackMemberNotFound, http.StatusNotFound},
+		{"stack invite not found", services.ErrStackInviteNotFound, http.StatusNotFound},
+		{"stack forbidden", services.ErrStackForbidden, http.StatusForbidden},
 		{"unknown", errors.New("boom"), http.StatusInternalServerError},
 	}
 

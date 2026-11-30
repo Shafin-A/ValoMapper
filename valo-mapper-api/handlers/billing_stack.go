@@ -36,11 +36,7 @@ func GetStackMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	ownerUserID, canManage, err := stackService.GetStackViewContext(user)
 	if err != nil {
-		if errors.Is(err, services.ErrNotInStack) {
-			utils.SendJSONError(w, utils.NewForbidden(services.ErrNotInStack.Error()), requestID)
-			return
-		}
-		utils.SendJSONError(w, utils.NewInternal("Failed to resolve stack context", err), requestID)
+		sendServiceError(w, r, err, "Failed to resolve stack context")
 		return
 	}
 
@@ -97,32 +93,8 @@ func InviteStackMember(w http.ResponseWriter, r *http.Request) {
 	}
 	invite, err := stackService.InviteStackMember(user, services.InviteStackMemberRequest{FirebaseUID: req.FirebaseUID})
 	if err != nil {
-		switch {
-		case errors.Is(err, services.ErrNotStackOwner):
-			utils.SendJSONError(w, utils.NewForbidden(services.ErrNotStackOwner.Error()), requestID)
-			return
-		case errors.Is(err, services.ErrStackFirebaseUIDNeeded):
-			utils.SendJSONError(w, utils.NewBadRequest("firebase-uid-required"), requestID)
-			return
-		case errors.Is(err, services.ErrStackUserNotFound):
-			utils.SendJSONError(w, utils.NewNotFound("user-not-found"), requestID)
-			return
-		case errors.Is(err, services.ErrCannotInviteSelf):
-			utils.SendJSONError(w, utils.NewBadRequest(services.ErrCannotInviteSelf.Error()), requestID)
-			return
-		case errors.Is(err, services.ErrTargetAlreadyInStack):
-			utils.SendJSONError(w, utils.NewConflict(services.ErrTargetAlreadyInStack.Error(), nil), requestID)
-			return
-		case errors.Is(err, services.ErrTargetAlreadyInvited):
-			utils.SendJSONError(w, utils.NewConflict(services.ErrTargetAlreadyInvited.Error(), nil), requestID)
-			return
-		case errors.Is(err, services.ErrStackFull):
-			utils.SendJSONError(w, &utils.HTTPError{Status: http.StatusUnprocessableEntity, Message: services.ErrStackFull.Error()}, requestID)
-			return
-		default:
-			utils.SendJSONError(w, utils.NewInternal("Failed to create invite", err), requestID)
-			return
-		}
+		sendServiceError(w, r, err, "Failed to create invite")
+		return
 	}
 
 	utils.SendJSON(w, http.StatusCreated, invite, requestID)
@@ -157,15 +129,7 @@ func RemoveStackMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := stackService.RemoveStackMember(user, memberID); err != nil {
-		if errors.Is(err, services.ErrNotStackOwner) {
-			utils.SendJSONError(w, utils.NewForbidden(services.ErrNotStackOwner.Error()), requestID)
-			return
-		}
-		if errors.Is(err, services.ErrStackMemberNotFound) {
-			utils.SendJSONError(w, utils.NewNotFound("stack-member-not-found"), requestID)
-			return
-		}
-		utils.SendJSONError(w, utils.NewInternal("Failed to remove stack member", err), requestID)
+		sendServiceError(w, r, err, "Failed to remove stack member")
 		return
 	}
 
@@ -201,20 +165,8 @@ func AcceptStackInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := stackService.AcceptStackInvite(user, inviteID); err != nil {
-		switch {
-		case errors.Is(err, services.ErrStackInviteNotFound):
-			utils.SendJSONError(w, utils.NewNotFound("stack-invite-not-found"), requestID)
-			return
-		case errors.Is(err, services.ErrStackForbidden):
-			utils.SendJSONError(w, utils.NewForbidden("forbidden"), requestID)
-			return
-		case errors.Is(err, services.ErrTargetAlreadyInStack):
-			utils.SendJSONError(w, utils.NewConflict(services.ErrTargetAlreadyInStack.Error(), nil), requestID)
-			return
-		default:
-			utils.SendJSONError(w, utils.NewInternal("Failed to accept invite", err), requestID)
-			return
-		}
+		sendServiceError(w, r, err, "Failed to accept invite")
+		return
 	}
 
 	if user.HasActivePersonalSubscription() && user.StripeSubscriptionID != nil && strings.TrimSpace(*user.StripeSubscriptionID) != "" {
@@ -272,7 +224,7 @@ func LeaveStack(w http.ResponseWriter, r *http.Request) {
 			utils.SendJSONError(w, utils.NewNotFound("not-in-stack"), requestID)
 			return
 		}
-		utils.SendJSONError(w, utils.NewInternal("Failed to leave stack", err), requestID)
+		sendServiceError(w, r, err, "Failed to leave stack")
 		return
 	}
 
@@ -307,15 +259,7 @@ func DeclineStackInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := stackService.DeclineStackInvite(user, inviteID); err != nil {
-		if errors.Is(err, services.ErrStackInviteNotFound) {
-			utils.SendJSONError(w, utils.NewNotFound("stack-invite-not-found"), requestID)
-			return
-		}
-		if errors.Is(err, services.ErrStackForbidden) {
-			utils.SendJSONError(w, utils.NewForbidden("forbidden"), requestID)
-			return
-		}
-		utils.SendJSONError(w, utils.NewInternal("Failed to decline stack invite", err), requestID)
+		sendServiceError(w, r, err, "Failed to decline stack invite")
 		return
 	}
 
@@ -342,7 +286,7 @@ func GetPendingStackInvites(w http.ResponseWriter, r *http.Request) {
 	}
 	invites, err := stackService.GetPendingInvites(user.ID)
 	if err != nil {
-		utils.SendJSONError(w, utils.NewInternal("Failed to fetch pending invites", err), requestID)
+		sendServiceError(w, r, err, "Failed to fetch pending invites")
 		return
 	}
 
