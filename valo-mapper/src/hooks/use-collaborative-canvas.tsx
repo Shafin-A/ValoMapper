@@ -12,23 +12,92 @@ import {
   type ReactNode,
 } from "react";
 import {
-  AgentCanvas,
-  AbilityCanvas,
+  CanvasPatchEntry,
   DrawLine,
-  ConnectingLine,
-  TextCanvas,
-  ToolIconCanvas,
   MapOption,
   MapSide,
-  ImageCanvas,
   IconSettings,
   PhaseState,
 } from "@/lib/types";
+import type { SettingsChangedData } from "@/lib/websocket-types";
 import { debounce } from "@/lib/utils";
 import {
   enqueueCanvasPhaseSnapshot,
   splitDrawLineIntoChunks,
 } from "@/lib/canvas-patches";
+
+type CanvasChange = {
+  entity: string;
+  action: "add" | "update" | "remove";
+  id?: string;
+  payload?: Record<string, unknown>;
+  broadcast?: () => void;
+};
+
+type EntityBroadcasters<T extends { id: string }> = {
+  add: (item: T, phaseIndex: number) => void;
+  update: (item: T, phaseIndex: number) => void;
+  remove: (id: string, phaseIndex: number) => void;
+};
+
+const createEntityNotifier = <T extends { id: string }>(
+  entity: string,
+  broadcasters: EntityBroadcasters<T>,
+  notifyChange: (change: CanvasChange) => void,
+  currentPhaseIndex: number,
+) => ({
+  add: (item: T) =>
+    notifyChange({
+      entity,
+      action: "add",
+      id: item.id,
+      payload: item as Record<string, unknown>,
+      broadcast: () => broadcasters.add(item, currentPhaseIndex),
+    }),
+  update: (item: T) =>
+    notifyChange({
+      entity,
+      action: "update",
+      id: item.id,
+      payload: item as Record<string, unknown>,
+      broadcast: () => broadcasters.update(item, currentPhaseIndex),
+    }),
+  remove: (id: string) =>
+    notifyChange({
+      entity,
+      action: "remove",
+      id,
+      broadcast: () => broadcasters.remove(id, currentPhaseIndex),
+    }),
+});
+
+type SettingsPayloadKey = "agentsSettings" | "abilitiesSettings";
+
+const createSettingsSender = ({
+  entity,
+  payloadKey,
+  broadcastSettings,
+  enqueueCanvasPatchEntry,
+  isConnected,
+}: {
+  entity: "agents_settings" | "abilities_settings";
+  payloadKey: SettingsPayloadKey;
+  broadcastSettings: (settings: SettingsChangedData) => void;
+  enqueueCanvasPatchEntry: (entry: CanvasPatchEntry) => void;
+  isConnected: boolean;
+}) =>
+  debounce((updatedSettings: IconSettings, phaseIndex: number) => {
+    enqueueCanvasPatchEntry({
+      entity,
+      action: "update",
+      phaseIndex,
+      payload: { [payloadKey]: updatedSettings },
+    });
+
+    if (isConnected) {
+      broadcastSettings({ [payloadKey]: updatedSettings });
+    }
+  }, 120);
 
 const useCollaborativeCanvasActions = () => {
   const {
@@ -117,19 +186,7 @@ const useCollaborativeCanvasActions = () => {
   const isConnected = status === "connected";
 
   const notifyChange = useCallback(
-    ({
-      entity,
-      action,
-      id,
-      payload,
-      broadcast,
-    }: {
-      entity: string;
-      action: "add" | "update" | "remove";
-      id?: string;
-      payload?: Record<string, unknown>;
-      broadcast?: () => void;
-    }) => {
+    ({ entity, action, id, payload, broadcast }: CanvasChange) => {
       syncPhaseIfNecessaryRef.current(currentPhaseIndex);
       enqueueCanvasPatchEntry({
         entity,
@@ -147,100 +204,97 @@ const useCollaborativeCanvasActions = () => {
   );
 
   const entityNotifiers = useMemo(() => {
-    const notifyEntity = (
-      entity: string,
-      action: "add" | "update",
-      id: string,
-      payload: Record<string, unknown> | undefined,
-      broadcast: () => void,
-    ) => {
-      notifyChange({ entity, action, id, payload, broadcast });
-    };
-    const notifyRemoved = (
-      entity: string,
-      id: string,
-      broadcast: () => void,
-    ) => {
-      notifyChange({ entity, action: "remove", id, broadcast });
-    };
+    const agent = createEntityNotifier(
+      "agent",
+      {
+        add: broadcastAgentAdded,
+        update: broadcastAgentMoved,
+        remove: broadcastAgentRemoved,
+      },
+      notifyChange,
+      currentPhaseIndex,
+    );
+    const ability = createEntityNotifier(
+      "ability",
+      {
+        add: broadcastAbilityAdded,
+        update: broadcastAbilityMoved,
+        remove: broadcastAbilityRemoved,
+      },
+      notifyChange,
+      currentPhaseIndex,
+    );
+    const connectingLine = createEntityNotifier(
+      "connectingline",
+      {
+        add: broadcastConnLineAdded,
+        update: broadcastConnLineUpdated,
+        remove: broadcastConnLineRemoved,
+      },
+      notifyChange,
+      currentPhaseIndex,
+    );
+    const text = createEntityNotifier(
+      "text",
+      {
+        add: broadcastTextAdded,
+        update: broadcastTextUpdated,
+        remove: broadcastTextRemoved,
+      },
+      notifyChange,
+      currentPhaseIndex,
+    );
+    const image = createEntityNotifier(
+      "image",
+      {
+        add: broadcastImageAdded,
+        update: broadcastImageMoved,
+        remove: broadcastImageRemoved,
+      },
+      notifyChange,
+      currentPhaseIndex,
+    );
+    const imageUpdated = createEntityNotifier(
+      "image",
+      {
+        add: broadcastImageAdded,
+        update: broadcastImageUpdated,
+        remove: broadcastImageRemoved,
+      },
+      notifyChange,
+      currentPhaseIndex,
+    );
+    const toolIcon = createEntityNotifier(
+      "toolicon",
+      {
+        add: broadcastToolIconAdded,
+        update: broadcastToolIconMoved,
+        remove: broadcastToolIconRemoved,
+      },
+      notifyChange,
+      currentPhaseIndex,
+    );
 
     return {
-      notifyAgentAdded: (agent: AgentCanvas) =>
-        notifyEntity("agent", "add", agent.id, agent, () =>
-          broadcastAgentAdded(agent, currentPhaseIndex),
-        ),
-      notifyAgentMoved: (agent: AgentCanvas) =>
-        notifyEntity("agent", "update", agent.id, agent, () =>
-          broadcastAgentMoved(agent, currentPhaseIndex),
-        ),
-      notifyAgentRemoved: (id: string) =>
-        notifyRemoved("agent", id, () =>
-          broadcastAgentRemoved(id, currentPhaseIndex),
-        ),
-      notifyAbilityAdded: (ability: AbilityCanvas) =>
-        notifyEntity("ability", "add", ability.id, ability, () =>
-          broadcastAbilityAdded(ability, currentPhaseIndex),
-        ),
-      notifyAbilityMoved: (ability: AbilityCanvas) =>
-        notifyEntity("ability", "update", ability.id, ability, () =>
-          broadcastAbilityMoved(ability, currentPhaseIndex),
-        ),
-      notifyAbilityRemoved: (id: string) =>
-        notifyRemoved("ability", id, () =>
-          broadcastAbilityRemoved(id, currentPhaseIndex),
-        ),
-      notifyConnLineAdded: (line: ConnectingLine) =>
-        notifyEntity("connectingline", "add", line.id, line, () =>
-          broadcastConnLineAdded(line, currentPhaseIndex),
-        ),
-      notifyConnLineUpdated: (line: ConnectingLine) =>
-        notifyEntity("connectingline", "update", line.id, line, () =>
-          broadcastConnLineUpdated(line, currentPhaseIndex),
-        ),
-      notifyConnLineRemoved: (id: string) =>
-        notifyRemoved("connectingline", id, () =>
-          broadcastConnLineRemoved(id, currentPhaseIndex),
-        ),
-      notifyTextAdded: (text: TextCanvas) =>
-        notifyEntity("text", "add", text.id, text, () =>
-          broadcastTextAdded(text, currentPhaseIndex),
-        ),
-      notifyTextUpdated: (text: TextCanvas) =>
-        notifyEntity("text", "update", text.id, text, () =>
-          broadcastTextUpdated(text, currentPhaseIndex),
-        ),
-      notifyTextRemoved: (id: string) =>
-        notifyRemoved("text", id, () =>
-          broadcastTextRemoved(id, currentPhaseIndex),
-        ),
-      notifyImageAdded: (image: ImageCanvas) =>
-        notifyEntity("image", "add", image.id, image, () =>
-          broadcastImageAdded(image, currentPhaseIndex),
-        ),
-      notifyImageMoved: (image: ImageCanvas) =>
-        notifyEntity("image", "update", image.id, image, () =>
-          broadcastImageMoved(image, currentPhaseIndex),
-        ),
-      notifyImageUpdated: (image: ImageCanvas) =>
-        notifyEntity("image", "update", image.id, image, () =>
-          broadcastImageUpdated(image, currentPhaseIndex),
-        ),
-      notifyImageRemoved: (id: string) =>
-        notifyRemoved("image", id, () =>
-          broadcastImageRemoved(id, currentPhaseIndex),
-        ),
-      notifyToolIconAdded: (toolIcon: ToolIconCanvas) =>
-        notifyEntity("toolicon", "add", toolIcon.id, toolIcon, () =>
-          broadcastToolIconAdded(toolIcon, currentPhaseIndex),
-        ),
-      notifyToolIconMoved: (toolIcon: ToolIconCanvas) =>
-        notifyEntity("toolicon", "update", toolIcon.id, toolIcon, () =>
-          broadcastToolIconMoved(toolIcon, currentPhaseIndex),
-        ),
-      notifyToolIconRemoved: (id: string) =>
-        notifyRemoved("toolicon", id, () =>
-          broadcastToolIconRemoved(id, currentPhaseIndex),
-        ),
+      notifyAgentAdded: agent.add,
+      notifyAgentMoved: agent.update,
+      notifyAgentRemoved: agent.remove,
+      notifyAbilityAdded: ability.add,
+      notifyAbilityMoved: ability.update,
+      notifyAbilityRemoved: ability.remove,
+      notifyConnLineAdded: connectingLine.add,
+      notifyConnLineUpdated: connectingLine.update,
+      notifyConnLineRemoved: connectingLine.remove,
+      notifyTextAdded: text.add,
+      notifyTextUpdated: text.update,
+      notifyTextRemoved: text.remove,
+      notifyImageAdded: image.add,
+      notifyImageMoved: image.update,
+      notifyImageUpdated: imageUpdated.update,
+      notifyImageRemoved: image.remove,
+      notifyToolIconAdded: toolIcon.add,
+      notifyToolIconMoved: toolIcon.update,
+      notifyToolIconRemoved: toolIcon.remove,
     };
   }, [
     notifyChange,
@@ -334,18 +388,13 @@ const useCollaborativeCanvasActions = () => {
 
   const sendAgentsSettingsUpdate = useMemo(
     () =>
-      debounce((updatedSettings: IconSettings, phaseIndex: number) => {
-        enqueueCanvasPatchEntry({
-          entity: "agents_settings",
-          action: "update",
-          phaseIndex,
-          payload: { agentsSettings: updatedSettings },
-        });
-
-        if (isConnected) {
-          broadcastSettingsChanged({ agentsSettings: updatedSettings });
-        }
-      }, 120),
+      createSettingsSender({
+        entity: "agents_settings",
+        payloadKey: "agentsSettings",
+        broadcastSettings: broadcastSettingsChanged,
+        enqueueCanvasPatchEntry,
+        isConnected,
+      }),
     [enqueueCanvasPatchEntry, isConnected, broadcastSettingsChanged],
   );
 
@@ -366,18 +415,13 @@ const useCollaborativeCanvasActions = () => {
 
   const sendAbilitiesSettingsUpdate = useMemo(
     () =>
-      debounce((updatedSettings: IconSettings, phaseIndex: number) => {
-        enqueueCanvasPatchEntry({
-          entity: "abilities_settings",
-          action: "update",
-          phaseIndex,
-          payload: { abilitiesSettings: updatedSettings },
-        });
-
-        if (isConnected) {
-          broadcastSettingsChanged({ abilitiesSettings: updatedSettings });
-        }
-      }, 120),
+      createSettingsSender({
+        entity: "abilities_settings",
+        payloadKey: "abilitiesSettings",
+        broadcastSettings: broadcastSettingsChanged,
+        enqueueCanvasPatchEntry,
+        isConnected,
+      }),
     [enqueueCanvasPatchEntry, isConnected, broadcastSettingsChanged],
   );
 
@@ -418,7 +462,12 @@ const useCollaborativeCanvasActions = () => {
         });
       }
     },
-    [broadcastMapChanged, currentPhaseIndex, enqueueCanvasPatchEntry, notifyChange],
+    [
+      broadcastMapChanged,
+      currentPhaseIndex,
+      enqueueCanvasPatchEntry,
+      notifyChange,
+    ],
   );
 
   const notifySideChanged = useCallback(
@@ -479,52 +528,32 @@ const useCollaborativeCanvasActions = () => {
 
   const notifyAllPhasesRotated = useCallback(
     (rotatedPhases: PhaseState[]) => {
+      const enqueueUpdated = <T extends { id: string }>(
+        entity: string,
+        items: T[],
+        phaseIndex: number,
+      ) => {
+        items.forEach((item) => {
+          enqueueCanvasPatchEntry({
+            entity,
+            action: "update",
+            phaseIndex,
+            id: item.id,
+            payload: item as Record<string, unknown>,
+          });
+        });
+      };
+
       rotatedPhases.forEach((phase, phaseIndex) => {
         if (!editedPhases.has(phaseIndex)) return;
 
-        phase.agentsOnCanvas.forEach((agent) => {
-          enqueueCanvasPatchEntry({
-            entity: "agent",
-            action: "update",
-            phaseIndex,
-            id: agent.id,
-            payload: agent,
-          });
-        });
-
-        phase.abilitiesOnCanvas.forEach((ability) => {
-          enqueueCanvasPatchEntry({
-            entity: "ability",
-            action: "update",
-            phaseIndex,
-            id: ability.id,
-            payload: ability,
-          });
-        });
-
-        phase.textsOnCanvas.forEach((text) => {
-          enqueueCanvasPatchEntry({
-            entity: "text",
-            action: "update",
-            phaseIndex,
-            id: text.id,
-            payload: text,
-          });
-        });
-
-        phase.imagesOnCanvas.forEach((image) => {
-          enqueueCanvasPatchEntry({
-            entity: "image",
-            action: "update",
-            phaseIndex,
-            id: image.id,
-            payload: image,
-          });
-        });
+        enqueueUpdated("agent", phase.agentsOnCanvas, phaseIndex);
+        enqueueUpdated("ability", phase.abilitiesOnCanvas, phaseIndex);
+        enqueueUpdated("text", phase.textsOnCanvas, phaseIndex);
+        enqueueUpdated("image", phase.imagesOnCanvas, phaseIndex);
 
         phase.drawLines.forEach((line) => {
-          const chunks = splitDrawLineIntoChunks(line);
-          chunks.forEach((chunk) => {
+          splitDrawLineIntoChunks(line).forEach((chunk) => {
             enqueueCanvasPatchEntry({
               entity: "drawline",
               action: "add",
@@ -535,15 +564,7 @@ const useCollaborativeCanvasActions = () => {
           });
         });
 
-        phase.toolIconsOnCanvas.forEach((icon) => {
-          enqueueCanvasPatchEntry({
-            entity: "toolicon",
-            action: "update",
-            phaseIndex,
-            id: icon.id,
-            payload: icon,
-          });
-        });
+        enqueueUpdated("toolicon", phase.toolIconsOnCanvas, phaseIndex);
       });
     },
     [editedPhases, enqueueCanvasPatchEntry],
