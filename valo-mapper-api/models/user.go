@@ -3,6 +3,7 @@ package models
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 	"valo-mapper-api/db"
 
@@ -347,45 +348,31 @@ func CreateUserWithRSO(firebaseUID, subjectID string, name *string) (*User, erro
 	return u, err
 }
 
-func (u *User) UpdateName(name string) error {
+func (u *User) updateStringField(column, value string, target **string) error {
 	conn, err := db.GetDB()
 	if err != nil {
 		return err
 	}
 
-	err = conn.QueryRow(context.Background(), `
-		UPDATE users
-		SET name = $1, updated_at = NOW()
-		WHERE id = $2
-		RETURNING updated_at
-	`, name, u.ID).Scan(&u.UpdatedAt)
-
-	if err == nil {
-		u.Name = &name
+	query := fmt.Sprintf(
+		"UPDATE users SET %s = $1, updated_at = NOW() WHERE id = $2 RETURNING updated_at",
+		pgx.Identifier{column}.Sanitize(),
+	)
+	if err := conn.QueryRow(context.Background(), query, value, u.ID).Scan(&u.UpdatedAt); err != nil {
+		return err
 	}
 
-	return err
+	*target = &value
+	return nil
+}
+
+func (u *User) UpdateName(name string) error {
+	return u.updateStringField("name", name, &u.Name)
 }
 
 // SetFirebaseUID links a legacy RSO-only record to a Firebase UID for auth lookups.
 func (u *User) SetFirebaseUID(firebaseUID string) error {
-	conn, err := db.GetDB()
-	if err != nil {
-		return err
-	}
-
-	err = conn.QueryRow(context.Background(), `
-		UPDATE users
-		SET firebase_uid = $1, updated_at = NOW()
-		WHERE id = $2
-		RETURNING updated_at
-	`, firebaseUID, u.ID).Scan(&u.UpdatedAt)
-
-	if err == nil {
-		u.FirebaseUID = &firebaseUID
-	}
-
-	return err
+	return u.updateStringField("firebase_uid", firebaseUID, &u.FirebaseUID)
 }
 
 func (u *User) UpdateSubscriptionStatus(isSubscribed bool, subscriptionEndedAt *time.Time) error {
@@ -510,43 +497,11 @@ func (u *User) ClearPremiumTrialClaim() error {
 }
 
 func (u *User) UpdateStripeCustomerID(stripeCustomerID string) error {
-	conn, err := db.GetDB()
-	if err != nil {
-		return err
-	}
-
-	err = conn.QueryRow(context.Background(), `
-		UPDATE users
-		SET stripe_customer_id = $1, updated_at = NOW()
-		WHERE id = $2
-		RETURNING updated_at
-	`, stripeCustomerID, u.ID).Scan(&u.UpdatedAt)
-
-	if err == nil {
-		u.StripeCustomerID = &stripeCustomerID
-	}
-
-	return err
+	return u.updateStringField("stripe_customer_id", stripeCustomerID, &u.StripeCustomerID)
 }
 
 func (u *User) UpdateStripeSubscriptionID(stripeSubscriptionID string) error {
-	conn, err := db.GetDB()
-	if err != nil {
-		return err
-	}
-
-	err = conn.QueryRow(context.Background(), `
-		UPDATE users
-		SET stripe_subscription_id = $1, updated_at = NOW()
-		WHERE id = $2
-		RETURNING updated_at
-	`, stripeSubscriptionID, u.ID).Scan(&u.UpdatedAt)
-
-	if err == nil {
-		u.StripeSubscriptionID = &stripeSubscriptionID
-	}
-
-	return err
+	return u.updateStringField("stripe_subscription_id", stripeSubscriptionID, &u.StripeSubscriptionID)
 }
 
 func (u *User) UpdateStripeBillingState(
