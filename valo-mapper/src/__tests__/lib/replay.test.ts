@@ -1,10 +1,12 @@
 import { getActiveEventIndex } from "@/lib/replay/frames";
 import {
   getReplayAbilityDisplays,
+  getReplayAbilityState,
   getReplayArmor,
   getReplayBuyPhaseUtilityCastTimes,
   getReplayPlayerState,
   mergeReplayAbilityCastTimes,
+  type ReplayAbilityDisplay,
 } from "@/lib/replay/display";
 import {
   buildReplayInitialState,
@@ -332,6 +334,162 @@ describe("getReplayAbilityDisplays", () => {
     expect(turret?.cooldowns).toEqual([
       { startTimeMs: 1000, endTimeMs: 61000 },
     ]);
+  });
+});
+
+describe("getReplayAbilityState", () => {
+  const baseAbility: ReplayAbilityDisplay = {
+    slot: "Ability2",
+    key: "E",
+    name: "Turret",
+    src: "/turret.png",
+    action: "astra_stun",
+  };
+
+  it("uses the server charge timeline at the current time", () => {
+    const ability: ReplayAbilityDisplay = {
+      ...baseAbility,
+      charges: 1,
+      chargeTimeline: [
+        { timeMs: 0, charges: 1 },
+        { timeMs: 2000, charges: 0 },
+      ],
+    };
+
+    expect(getReplayAbilityState(ability, 1500)).toMatchObject({
+      maxCharges: 1,
+      remaining: 1,
+      depleted: false,
+    });
+    expect(getReplayAbilityState(ability, 2500)).toMatchObject({
+      maxCharges: 1,
+      remaining: 0,
+      depleted: true,
+    });
+  });
+
+  it("falls back to cast counts when there is no charge timeline", () => {
+    const ability: ReplayAbilityDisplay = {
+      ...baseAbility,
+      slot: "Grenade",
+      key: "C",
+      charges: 2,
+      castTimesMs: [1000, 3000],
+    };
+
+    expect(getReplayAbilityState(ability, 2000)).toMatchObject({
+      maxCharges: 2,
+      remaining: 1,
+      depleted: false,
+    });
+    expect(getReplayAbilityState(ability, 4000)).toMatchObject({
+      maxCharges: 2,
+      remaining: 0,
+      depleted: true,
+    });
+  });
+
+  it("counts a single cast time when the full list is absent", () => {
+    const ability: ReplayAbilityDisplay = {
+      ...baseAbility,
+      slot: "Ability1",
+      key: "Q",
+      charges: 1,
+      castTimeMs: 2000,
+    };
+
+    expect(getReplayAbilityState(ability, 1000)).toMatchObject({
+      remaining: 1,
+      depleted: false,
+    });
+    expect(getReplayAbilityState(ability, 2000)).toMatchObject({
+      remaining: 0,
+      depleted: true,
+    });
+  });
+
+  it("derives ultimate points, readiness and active state", () => {
+    const ability: ReplayAbilityDisplay = {
+      ...baseAbility,
+      slot: "Ultimate",
+      key: "X",
+      ultimateCost: 8,
+      ultimateTimeline: [
+        { timeMs: 0, points: 3 },
+        { timeMs: 4000, points: 8 },
+      ],
+    };
+
+    expect(getReplayAbilityState(ability, 2000)).toMatchObject({
+      isUltimate: true,
+      ultimatePoints: 3,
+      ultimateReady: false,
+      maxCharges: 8,
+      remaining: 3,
+      depleted: true,
+    });
+    expect(getReplayAbilityState(ability, 5000)).toMatchObject({
+      ultimatePoints: 8,
+      ultimateReady: true,
+      maxCharges: 8,
+      remaining: 8,
+      depleted: false,
+    });
+    expect(
+      getReplayAbilityState(
+        {
+          ...ability,
+          ultimateTimeline: [{ timeMs: 0, points: 0, active: true }],
+        },
+        4000,
+      ),
+    ).toMatchObject({
+      ultimateActive: true,
+      ultimateReady: true,
+      remaining: 8,
+      depleted: false,
+    });
+  });
+
+  it("treats a timed cooldown as depleted even with charges left", () => {
+    const ability: ReplayAbilityDisplay = {
+      ...baseAbility,
+      charges: 1,
+      chargeTimeline: [{ timeMs: 0, charges: 1 }],
+      cooldowns: [{ startTimeMs: 2000, endTimeMs: 62000 }],
+    };
+
+    expect(getReplayAbilityState(ability, 12000)).toMatchObject({
+      remaining: 1,
+      cooldownSeconds: 50,
+      depleted: true,
+    });
+  });
+
+  it("keeps a recharge ability available while another charge remains", () => {
+    const ability: ReplayAbilityDisplay = {
+      ...baseAbility,
+      charges: 2,
+      chargeTimeline: [
+        { timeMs: 0, charges: 2 },
+        { timeMs: 2000, charges: 1 },
+        { timeMs: 22000, charges: 0 },
+      ],
+      cooldowns: [
+        { startTimeMs: 2000, endTimeMs: 42000, recharge: true },
+      ],
+    };
+
+    expect(getReplayAbilityState(ability, 12000)).toMatchObject({
+      remaining: 1,
+      cooldownSeconds: 30,
+      depleted: false,
+    });
+    expect(getReplayAbilityState(ability, 22000)).toMatchObject({
+      remaining: 0,
+      cooldownSeconds: 20,
+      depleted: true,
+    });
   });
 });
 

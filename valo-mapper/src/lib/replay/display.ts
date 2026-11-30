@@ -56,6 +56,20 @@ export type ReplayAbilityDisplay = {
   cooldowns?: ReplayCooldownWindow[];
 };
 
+export type ReplayAbilityState = {
+  isUltimate: boolean;
+  ultimatePoint?: ReplayUltimatePoint;
+  ultimateCost: number;
+  ultimatePoints: number;
+  ultimateActive: boolean;
+  ultimateReady: boolean;
+  maxCharges: number;
+  remaining: number;
+  cooldown?: ReplayCooldownWindow;
+  cooldownSeconds: number;
+  depleted: boolean;
+};
+
 export type ReplayUtilityAbilityIcon = {
   id: string;
   name: string;
@@ -210,6 +224,105 @@ export const getReplayAbilityDisplays = (
         cooldowns: cooldowns[slot],
       };
     });
+};
+
+const latestPointAt = <T extends { timeMs: number }>(
+  points: T[] | undefined,
+  currentTimeMs: number,
+): T | undefined => {
+  if (!points?.length) {
+    return undefined;
+  }
+
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    if (points[index].timeMs <= currentTimeMs) {
+      return points[index];
+    }
+  }
+
+  return points[0];
+};
+
+export const getReplayAbilityState = (
+  ability: ReplayAbilityDisplay,
+  currentTimeMs: number,
+): ReplayAbilityState => {
+  const castTimes =
+    ability.castTimesMs ??
+    (ability.castTimeMs !== undefined ? [ability.castTimeMs] : []);
+  const usedCount = castTimes.filter(
+    (timeMs) => timeMs <= currentTimeMs,
+  ).length;
+  const isUltimate = ability.slot === "Ultimate";
+  const ultimatePoint = latestPointAt(
+    ability.ultimateTimeline,
+    currentTimeMs,
+  );
+  const ultimateCost = ability.ultimateCost ?? 0;
+  let ultimatePoints = 0;
+  if (ultimatePoint) {
+    const limit = ultimateCost > 0 ? ultimateCost : ultimatePoint.points;
+    ultimatePoints = Math.max(0, Math.min(limit, ultimatePoint.points));
+  }
+  const ultimateActive = ultimatePoint?.active ?? false;
+  const ultimateReady =
+    ultimateActive ||
+    (ultimateCost > 0 ? ultimatePoints >= ultimateCost : ultimatePoints > 0);
+
+  let maxCharges = ability.charges ?? 0;
+  if (isUltimate) {
+    maxCharges = ultimatePoint ? ultimateCost : 0;
+  }
+
+  const timelinePoint = latestPointAt(
+    ability.chargeTimeline,
+    currentTimeMs,
+  );
+
+  let remaining: number;
+  if (isUltimate && ultimatePoint) {
+    remaining = ultimateActive ? maxCharges : ultimatePoints;
+  } else if (isUltimate) {
+    remaining = Math.max(0, maxCharges - usedCount);
+  } else if (timelinePoint) {
+    const limit = maxCharges || timelinePoint.charges;
+    remaining = Math.max(0, Math.min(limit, timelinePoint.charges));
+  } else {
+    remaining = Math.max(0, maxCharges - usedCount);
+  }
+
+  const cooldown = ability.cooldowns?.find(
+    (window) =>
+      window.startTimeMs <= currentTimeMs && currentTimeMs < window.endTimeMs,
+  );
+  const cooldownSeconds = cooldown
+    ? Math.max(1, Math.ceil((cooldown.endTimeMs - currentTimeMs) / 1000))
+    : 0;
+
+  let depleted: boolean;
+  if (cooldown) {
+    depleted = !cooldown.recharge || maxCharges === 0 || remaining === 0;
+  } else if (isUltimate && ultimatePoint) {
+    depleted = !ultimateReady;
+  } else if (timelinePoint || maxCharges > 0) {
+    depleted = remaining === 0;
+  } else {
+    depleted = usedCount > 0;
+  }
+
+  return {
+    isUltimate,
+    ultimatePoint,
+    ultimateCost,
+    ultimatePoints,
+    ultimateActive,
+    ultimateReady,
+    maxCharges,
+    remaining,
+    cooldown,
+    cooldownSeconds,
+    depleted,
+  };
 };
 
 /**
