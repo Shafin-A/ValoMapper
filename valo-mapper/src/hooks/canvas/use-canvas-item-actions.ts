@@ -31,6 +31,29 @@ export type CanvasItemMove = {
   y: number;
 };
 
+const applyMoves = <T extends { id: string }>(
+  items: T[],
+  movesById: Map<string, CanvasItemMove>,
+  movedIds: Set<string>,
+): T[] =>
+  items.map((item) => {
+    const move = movesById.get(item.id);
+    if (!move) return item;
+
+    movedIds.add(item.id);
+    return { ...item, x: move.x, y: move.y };
+  });
+
+const notifyMovedItems = <T extends { id: string }>(
+  items: T[],
+  movedIds: Set<string>,
+  notifyMoved: (item: T) => void,
+) => {
+  items.forEach((item) => {
+    if (movedIds.has(item.id)) notifyMoved(item);
+  });
+};
+
 export const useCanvasItemActions = () => {
   const { getLatestEntities } = useCanvasActions();
   const {
@@ -165,40 +188,23 @@ export const useCanvasItemActions = () => {
       const movedImageIds = new Set<string>();
       const movedToolIconIds = new Set<string>();
 
-      const nextAgents = agentsOnCanvas.map((agent) => {
-        const move = moveById.get(agent.id);
-        if (!move) return agent;
-        movedAgentIds.add(agent.id);
-        return { ...agent, x: move.x, y: move.y };
-      });
-
-      let nextAbilities = abilitiesOnCanvas.map((ability) => {
-        const move = moveById.get(ability.id);
-        if (!move) return ability;
-        movedAbilityIds.add(ability.id);
-        return { ...ability, x: move.x, y: move.y };
-      });
-
-      const nextTexts = textsOnCanvas.map((text) => {
-        const move = moveById.get(text.id);
-        if (!move) return text;
-        movedTextIds.add(text.id);
-        return { ...text, x: move.x, y: move.y };
-      });
-
-      const nextImages = imagesOnCanvas.map((image) => {
-        const move = moveById.get(image.id);
-        if (!move) return image;
-        movedImageIds.add(image.id);
-        return { ...image, x: move.x, y: move.y };
-      });
-
-      let nextToolIcons = toolIconsOnCanvas.map((toolIcon) => {
-        const move = moveById.get(toolIcon.id);
-        if (!move) return toolIcon;
-        movedToolIconIds.add(toolIcon.id);
-        return { ...toolIcon, x: move.x, y: move.y };
-      });
+      const nextAgents = applyMoves(
+        agentsOnCanvas,
+        moveById,
+        movedAgentIds,
+      );
+      let nextAbilities = applyMoves(
+        abilitiesOnCanvas,
+        moveById,
+        movedAbilityIds,
+      );
+      const nextTexts = applyMoves(textsOnCanvas, moveById, movedTextIds);
+      const nextImages = applyMoves(imagesOnCanvas, moveById, movedImageIds);
+      let nextToolIcons = applyMoves(
+        toolIconsOnCanvas,
+        moveById,
+        movedToolIconIds,
+      );
 
       const updatedToolIcons = new Map<
         string,
@@ -309,21 +315,10 @@ export const useCanvasItemActions = () => {
         notifyAbilityRemoved(id);
       });
 
-      nextAgents.forEach((agent) => {
-        if (movedAgentIds.has(agent.id)) notifyAgentMoved(agent);
-      });
-
-      nextAbilities.forEach((ability) => {
-        if (movedAbilityIds.has(ability.id)) notifyAbilityMoved(ability);
-      });
-
-      nextTexts.forEach((text) => {
-        if (movedTextIds.has(text.id)) notifyTextUpdated(text);
-      });
-
-      nextImages.forEach((image) => {
-        if (movedImageIds.has(image.id)) notifyImageMoved(image);
-      });
+      notifyMovedItems(nextAgents, movedAgentIds, notifyAgentMoved);
+      notifyMovedItems(nextAbilities, movedAbilityIds, notifyAbilityMoved);
+      notifyMovedItems(nextTexts, movedTextIds, notifyTextUpdated);
+      notifyMovedItems(nextImages, movedImageIds, notifyImageMoved);
 
       updatedToolIcons.forEach((toolIcon) => {
         notifyToolIconMoved(toolIcon);
