@@ -83,8 +83,11 @@
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.0",
-    "glob": "^13.0.0",
+    "glob": "^14.0.6",
     "js-yaml": "^4.2.0",
-    "postcss": "^8.5.10"
+    "postcss": "^8.5.10",
+    "test-exclude": {
+      "minimatch": "^11.0.8"
+    }
   }
 }
