@@ -16,6 +16,7 @@ func TestStrPtr(t *testing.T) {
 
 	// The pointer refers to a copy, so mutating the original does not change it.
 	value = "changed"
+	assert.Equal(t, "changed", value)
 	assert.Equal(t, "hello", *ptr)
 }
 
