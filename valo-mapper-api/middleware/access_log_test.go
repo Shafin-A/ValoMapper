@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"bufio"
 	"bytes"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,6 +12,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestStatusRecorder(t *testing.T) {
@@ -30,6 +33,79 @@ func TestStatusRecorderWriteDefaultsToOK(t *testing.T) {
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, recorder.status)
+}
+
+func TestStatusRecorderFlush(t *testing.T) {
+	inner := httptest.NewRecorder()
+	recorder := &statusRecorder{ResponseWriter: inner}
+
+	recorder.Flush()
+
+	assert.True(t, inner.Flushed)
+}
+
+type hijackerRecorder struct {
+	*httptest.ResponseRecorder
+}
+
+func (h *hijackerRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	return nil, nil, nil
+}
+
+func TestStatusRecorderHijack(t *testing.T) {
+	t.Run("delegates to a hijacker", func(t *testing.T) {
+		recorder := &statusRecorder{ResponseWriter: &hijackerRecorder{httptest.NewRecorder()}}
+
+		conn, rw, err := recorder.Hijack()
+
+		assert.NoError(t, err)
+		assert.Nil(t, conn)
+		assert.Nil(t, rw)
+	})
+
+	t.Run("errors when the writer cannot hijack", func(t *testing.T) {
+		recorder := &statusRecorder{ResponseWriter: httptest.NewRecorder()}
+
+		conn, rw, err := recorder.Hijack()
+
+		assert.Error(t, err)
+		assert.Nil(t, conn)
+		assert.Nil(t, rw)
+	})
+}
+
+type pushRecorder struct {
+	*httptest.ResponseRecorder
+	target string
+	opts   *http.PushOptions
+}
+
+func (p *pushRecorder) Push(target string, opts *http.PushOptions) error {
+	p.target = target
+	p.opts = opts
+	return nil
+}
+
+func TestStatusRecorderPush(t *testing.T) {
+	t.Run("delegates to a pusher", func(t *testing.T) {
+		inner := &pushRecorder{ResponseRecorder: httptest.NewRecorder()}
+		recorder := &statusRecorder{ResponseWriter: inner}
+		opts := &http.PushOptions{Header: http.Header{"Accept": []string{"text/css"}}}
+
+		err := recorder.Push("/styles.css", opts)
+
+		require.NoError(t, err)
+		assert.Equal(t, "/styles.css", inner.target)
+		assert.Same(t, opts, inner.opts)
+	})
+
+	t.Run("reports unsupported when the writer cannot push", func(t *testing.T) {
+		recorder := &statusRecorder{ResponseWriter: httptest.NewRecorder()}
+
+		err := recorder.Push("/styles.css", nil)
+
+		assert.ErrorIs(t, err, http.ErrNotSupported)
+	})
 }
 
 func TestAccessLogMiddlewarePassesThrough(t *testing.T) {

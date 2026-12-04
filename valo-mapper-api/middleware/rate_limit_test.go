@@ -91,6 +91,15 @@ func TestGetIP(t *testing.T) {
 	}
 }
 
+func TestGetIPExportedWrapper(t *testing.T) {
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("CF-Connecting-IP", "203.0.113.10")
+
+	if got := GetIP(req); got != "203.0.113.10" {
+		t.Fatalf("expected exported GetIP to return %q, got %q", "203.0.113.10", got)
+	}
+}
+
 func TestRouteRateLimitMiddleware(t *testing.T) {
 	limiter := NewIPRateLimiter(rate.Limit(1), 1)
 	const message = "Too many lobbies created."
