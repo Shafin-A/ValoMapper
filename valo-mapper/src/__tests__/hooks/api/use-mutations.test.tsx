@@ -6,6 +6,8 @@ import { apiFetch, apiFetchWithAuth } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 import { useFirebaseAuth } from "@/hooks/use-firebase-auth";
 import { useAcceptStackInvite } from "@/hooks/api/use-accept-stack-invite";
+import { useBulkDeleteStrategies } from "@/hooks/api/use-bulk-delete-strategies";
+import { useBulkUpdateStrategies } from "@/hooks/api/use-bulk-update-strategies";
 import { useCancelSubscription } from "@/hooks/api/use-cancel-subscription";
 import { useCreateCheckoutSession } from "@/hooks/api/use-create-checkout-session";
 import { useCreateFolder } from "@/hooks/api/use-create-folder";
@@ -15,6 +17,7 @@ import { useDeclineStackInvite } from "@/hooks/api/use-decline-stack-invite";
 import { useDeleteFolder } from "@/hooks/api/use-delete-folder";
 import { useDeleteStrategy } from "@/hooks/api/use-delete-strategy";
 import { useDeleteUser } from "@/hooks/api/use-delete-user";
+import { useDuplicateStrategy } from "@/hooks/api/use-duplicate-strategy";
 import { useInviteStackMember } from "@/hooks/api/use-invite-stack-member";
 import { useLeaveStack } from "@/hooks/api/use-leave-stack";
 import { useRemoveStackMember } from "@/hooks/api/use-remove-stack-member";
@@ -366,6 +369,80 @@ const successCases: SuccessCase[] = [
     ],
     errorToast: "Something went wrong: boom",
   },
+  {
+    name: "bulk updates strategies",
+    useHook: useBulkUpdateStrategies as never,
+    invoke: (result) =>
+      result.mutate({
+        ids: [1, 2],
+        folderId: null,
+        hasFolderId: true,
+        isFavorite: true,
+        addTags: ["execute"],
+        removeTags: ["retake"],
+      } as never),
+    resolvedValue: { updated: 2 },
+    api: {
+      kind: "auth",
+      url: "/api/strategies/bulk",
+      options: {
+        method: "PATCH",
+        body: JSON.stringify({
+          ids: [1, 2],
+          folderId: null,
+          isFavorite: true,
+          addTags: ["execute"],
+          removeTags: ["retake"],
+        }),
+      },
+    },
+    successToast: "2 strategies updated",
+    invalidates: [
+      queryKeys.folders,
+      queryKeys.strategyLibraryRoot,
+      queryKeys.strategyTags,
+    ],
+    errorToast: "Something went wrong: boom",
+  },
+  {
+    name: "duplicates a strategy",
+    useHook: useDuplicateStrategy as never,
+    invoke: (result) => result.mutate({ strategyId: 7 } as never),
+    resolvedValue: { id: 9, name: "B Rush" },
+    api: {
+      kind: "auth",
+      url: "/api/strategies/7/duplicate",
+      options: { method: "POST" },
+    },
+    successToast: 'Strategy "B Rush" duplicated',
+    invalidates: [
+      queryKeys.folders,
+      queryKeys.strategyLibraryRoot,
+      queryKeys.strategyTags,
+    ],
+    errorToast: "Something went wrong: boom",
+  },
+  {
+    name: "bulk deletes strategies",
+    useHook: useBulkDeleteStrategies as never,
+    invoke: (result) => result.mutate([1, 2] as never),
+    resolvedValue: { deleted: 2 },
+    api: {
+      kind: "auth",
+      url: "/api/strategies/bulk-delete",
+      options: {
+        method: "POST",
+        body: JSON.stringify({ ids: [1, 2] }),
+      },
+    },
+    successToast: "2 strategies deleted",
+    invalidates: [
+      queryKeys.folders,
+      queryKeys.strategyLibraryRoot,
+      queryKeys.strategyTags,
+    ],
+    errorToast: "Something went wrong: boom",
+  },
 ];
 
 const expectApiCall = (api: SuccessCase["api"]) => {
@@ -485,6 +562,59 @@ describe("mutation hooks", () => {
         {
           method: "PATCH",
           body: JSON.stringify({ folderId: 12 }),
+        },
+      );
+    });
+  });
+
+  it("omits unchanged fields from a bulk strategy update", async () => {
+    mockApiFetchWithAuth.mockResolvedValue({ updated: 1 });
+
+    const { result } = renderMutation(useBulkUpdateStrategies);
+
+    await act(async () => {
+      result.current.mutate({
+        ids: [3],
+        folderId: 12,
+        hasFolderId: false,
+        isFavorite: false,
+        addTags: [],
+        removeTags: [],
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockApiFetchWithAuth).toHaveBeenCalledWith(
+        "/api/strategies/bulk",
+        getIdToken,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ ids: [3], isFavorite: false }),
+        },
+      );
+    });
+  });
+
+  it("includes an explicit folder clear in a bulk update", async () => {
+    mockApiFetchWithAuth.mockResolvedValue({ updated: 1 });
+
+    const { result } = renderMutation(useBulkUpdateStrategies);
+
+    await act(async () => {
+      result.current.mutate({
+        ids: [4],
+        folderId: null,
+        hasFolderId: true,
+      });
+    });
+
+    await waitFor(() => {
+      expect(mockApiFetchWithAuth).toHaveBeenCalledWith(
+        "/api/strategies/bulk",
+        getIdToken,
+        {
+          method: "PATCH",
+          body: JSON.stringify({ ids: [4], folderId: null }),
         },
       );
     });

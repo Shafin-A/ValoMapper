@@ -11,11 +11,15 @@ import { useFolders } from "@/hooks/api/use-folder";
 import { useLobby } from "@/hooks/api/use-lobby";
 import { useMatches } from "@/hooks/api/use-matches";
 import { useMatchSummary } from "@/hooks/api/use-match-summary";
-import {
-  usePendingStackInvite,
-  usePendingStackInvites,
-} from "@/hooks/api/use-pending-stack-invite";
+import { usePendingStackInvite, usePendingStackInvites } from "@/hooks/api/use-pending-stack-invite";
 import { useStackMembers } from "@/hooks/api/use-stack-members";
+import { useStrategyLibrary } from "@/hooks/api/use-strategy-library";
+import { useStrategyTags } from "@/hooks/api/use-strategy-tags";
+import {
+  buildStrategyLibrarySearchParams,
+  DEFAULT_STRATEGY_LIBRARY_FILTERS,
+  STRATEGY_LIBRARY_PAGE_SIZE,
+} from "@/lib/strategy-library";
 
 jest.mock("@/lib/api", () => ({
   ...jest.requireActual("@/lib/api"),
@@ -468,5 +472,221 @@ describe("query hooks", () => {
     rerender({ id: "match-1", enabled: false });
 
     expect(mockApiFetch).not.toHaveBeenCalled();
+  });
+
+  it("loads the first page of the strategy library with filters", async () => {
+    const filters = {
+      ...DEFAULT_STRATEGY_LIBRARY_FILTERS,
+      query: "retake",
+      tags: ["execute", "fast"],
+      tagMode: "any" as const,
+      favoriteOnly: true,
+      mapId: "ascent",
+      side: "attack" as const,
+      sort: "name" as const,
+    };
+    mockApiFetchWithAuth.mockResolvedValue({
+      items: strategies,
+      total: 1,
+      limit: STRATEGY_LIBRARY_PAGE_SIZE,
+      offset: 0,
+    });
+
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useStrategyLibrary(filters), {
+      wrapper,
+    });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.items).toEqual(strategies);
+    expect(result.current.total).toBe(1);
+    expect(result.current.hasNextPage).toBe(false);
+    expect(mockApiFetchWithAuth).toHaveBeenCalledWith(
+      `/api/strategies/library?${buildStrategyLibrarySearchParams(
+        filters,
+        0,
+        STRATEGY_LIBRARY_PAGE_SIZE,
+      )}`,
+      getIdToken,
+    );
+  });
+
+  it("appends the next page of the strategy library", async () => {
+    const secondStrategy: Strategy = {
+      ...strategies[0],
+      id: 8,
+      name: "A Retake",
+    };
+    const firstPage = {
+      items: [strategies[0]],
+      total: 2,
+      limit: 1,
+      offset: 0,
+    };
+    const secondPage = {
+      items: [secondStrategy],
+      total: 2,
+      limit: 1,
+      offset: 1,
+    };
+    mockApiFetchWithAuth.mockImplementation((url) =>
+      Promise.resolve(url.includes("offset=1") ? secondPage : firstPage),
+    );
+
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(
+      () => useStrategyLibrary(DEFAULT_STRATEGY_LIBRARY_FILTERS),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.items).toHaveLength(1);
+    });
+    expect(result.current.hasNextPage).toBe(true);
+
+    await act(async () => {
+      await result.current.fetchNextPage();
+    });
+
+    await waitFor(() => {
+      expect(result.current.items).toHaveLength(2);
+    });
+
+    expect(result.current.items.map((item) => item.id)).toEqual([7, 8]);
+    expect(result.current.hasNextPage).toBe(false);
+    expect(mockApiFetchWithAuth).toHaveBeenCalledWith(
+      `/api/strategies/library?${buildStrategyLibrarySearchParams(
+        DEFAULT_STRATEGY_LIBRARY_FILTERS,
+        1,
+        STRATEGY_LIBRARY_PAGE_SIZE,
+      )}`,
+      getIdToken,
+    );
+  });
+
+  it("returns empty results when the library has no strategy", async () => {
+    mockApiFetchWithAuth.mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: STRATEGY_LIBRARY_PAGE_SIZE,
+      offset: 0,
+    });
+
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(
+      () => useStrategyLibrary(DEFAULT_STRATEGY_LIBRARY_FILTERS),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.items).toEqual([]);
+    expect(result.current.total).toBe(0);
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it("does not load the strategy library without a user", () => {
+    setAuth({ user: null });
+
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(
+      () => useStrategyLibrary(DEFAULT_STRATEGY_LIBRARY_FILTERS),
+      { wrapper },
+    );
+
+    expect(mockApiFetchWithAuth).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.items).toEqual([]);
+    expect(result.current.hasNextPage).toBe(false);
+  });
+
+  it("reports loading while auth resolves", () => {
+    setAuth({ user: null, loading: true });
+
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(
+      () => useStrategyLibrary(DEFAULT_STRATEGY_LIBRARY_FILTERS),
+      { wrapper },
+    );
+
+    expect(mockApiFetchWithAuth).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(true);
+  });
+
+  it("respects the explicit enabled flag", () => {
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(
+      () => useStrategyLibrary(DEFAULT_STRATEGY_LIBRARY_FILTERS, false),
+      { wrapper },
+    );
+
+    expect(mockApiFetchWithAuth).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it("loads the user's strategy tags", async () => {
+    mockApiFetchWithAuth.mockResolvedValue({
+      tags: ["execute", "retake"],
+    });
+
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useStrategyTags(), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.tags).toEqual(["execute", "retake"]);
+    expect(mockApiFetchWithAuth).toHaveBeenCalledWith(
+      "/api/strategies/tags",
+      getIdToken,
+    );
+  });
+
+  it("returns no strategy tags when the response has no list", async () => {
+    mockApiFetchWithAuth.mockResolvedValue({});
+
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useStrategyTags(true), { wrapper });
+
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
+
+    expect(result.current.tags).toEqual([]);
+  });
+
+  it("does not load strategy tags without a user", () => {
+    setAuth({ user: null });
+
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useStrategyTags(), { wrapper });
+
+    expect(mockApiFetchWithAuth).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.tags).toEqual([]);
+  });
+
+  it("reports loading while auth resolves for strategy tags", () => {
+    setAuth({ user: null, loading: true });
+
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useStrategyTags(), { wrapper });
+
+    expect(mockApiFetchWithAuth).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(true);
+  });
+
+  it("respects the strategy tags enabled flag", () => {
+    const { wrapper } = createWrapper();
+    const { result } = renderHook(() => useStrategyTags(false), { wrapper });
+
+    expect(mockApiFetchWithAuth).not.toHaveBeenCalled();
+    expect(result.current.isLoading).toBe(false);
   });
 });
