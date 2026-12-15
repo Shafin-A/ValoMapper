@@ -12,7 +12,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
+	"valo-mapper-api/models"
 	"valo-mapper-api/storage"
 )
 
@@ -39,6 +41,10 @@ func (m *mockStorageClient) ListObjectKeys(_ context.Context, _ string) ([]strin
 	return nil, nil
 }
 
+func (m *mockStorageClient) ListObjectKeysOlderThan(_ context.Context, _ string, _ time.Time) ([]string, error) {
+	return nil, nil
+}
+
 func (m *mockStorageClient) DeleteObjects(_ context.Context, _ []string) error {
 	return nil
 }
@@ -50,7 +56,7 @@ func setMockStorage(t *testing.T, client storage.Client) {
 	t.Cleanup(func() { storage.DefaultClient = orig })
 }
 
-func buildImageBody(t *testing.T, fieldName, filename string, data []byte) (*bytes.Buffer, string) {
+func buildImageBody(t *testing.T, fieldName, filename string, data []byte, lobbyCode ...string) (*bytes.Buffer, string) {
 	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
@@ -61,10 +67,24 @@ func buildImageBody(t *testing.T, fieldName, filename string, data []byte) (*byt
 	if _, err := fw.Write(data); err != nil {
 		t.Fatalf("Write image body: %v", err)
 	}
+	if len(lobbyCode) > 0 {
+		if err := mw.WriteField("lobbyCode", lobbyCode[0]); err != nil {
+			t.Fatalf("Write lobby code: %v", err)
+		}
+	}
 	if err := mw.Close(); err != nil {
 		t.Fatalf("Close multipart writer: %v", err)
 	}
 	return &buf, mw.FormDataContentType()
+}
+
+func setImageUploadLobby(t *testing.T, lobby *models.LobbyMeta, err error) {
+	t.Helper()
+	original := getLobbyMetaByCodeForImageUpload
+	getLobbyMetaByCodeForImageUpload = func(string) (*models.LobbyMeta, error) {
+		return lobby, err
+	}
+	t.Cleanup(func() { getLobbyMetaByCodeForImageUpload = original })
 }
 
 // pngBytes returns a minimal byte slice that http.DetectContentType identifies as image/png.
@@ -89,7 +109,7 @@ func TestUploadImage_FileTooLarge(t *testing.T) {
 
 	// File data just large enough to push the total body past maxImageUploadBytes+512.
 	large := make([]byte, 5<<20+600)
-	body, ct := buildImageBody(t, "image", "large.png", large)
+	body, ct := buildImageBody(t, "image", "large.png", large, "TEST123")
 
 	req := httptest.NewRequest(http.MethodPost, "/api/images/upload", body)
 	req.Header.Set("Content-Type", ct)
@@ -119,10 +139,11 @@ func TestUploadImage_MissingImageField(t *testing.T) {
 }
 
 func TestUploadImage_UnsupportedMimeType(t *testing.T) {
+	setImageUploadLobby(t, &models.LobbyMeta{Code: "TEST123"}, nil)
 	setMockStorage(t, &mockStorageClient{})
 
 	textData := fmt.Appendf(nil, "%s", strings.Repeat("Hello World ", 10))
-	body, ct := buildImageBody(t, "image", "test.txt", textData)
+	body, ct := buildImageBody(t, "image", "test.txt", textData, "TEST123")
 
 	req := httptest.NewRequest(http.MethodPost, "/api/images/upload", body)
 	req.Header.Set("Content-Type", ct)
@@ -135,6 +156,7 @@ func TestUploadImage_UnsupportedMimeType(t *testing.T) {
 }
 
 func TestUploadImage_StorageError(t *testing.T) {
+	setImageUploadLobby(t, &models.LobbyMeta{Code: "TEST123"}, nil)
 	mock := &mockStorageClient{
 		uploadFn: func(_ context.Context, _ string, _ io.Reader, _ string, _ int64) (string, error) {
 			return "", errors.New("storage unavailable")
@@ -142,7 +164,7 @@ func TestUploadImage_StorageError(t *testing.T) {
 	}
 	setMockStorage(t, mock)
 
-	body, ct := buildImageBody(t, "image", "test.png", pngBytes())
+	body, ct := buildImageBody(t, "image", "test.png", pngBytes(), "TEST123")
 	req := httptest.NewRequest(http.MethodPost, "/api/images/upload", body)
 	req.Header.Set("Content-Type", ct)
 	rr := httptest.NewRecorder()
@@ -154,6 +176,7 @@ func TestUploadImage_StorageError(t *testing.T) {
 }
 
 func TestUploadImage_Success(t *testing.T) {
+	setImageUploadLobby(t, &models.LobbyMeta{Code: "TEST123"}, nil)
 	var capturedKey string
 	mock := &mockStorageClient{
 		uploadFn: func(_ context.Context, key string, _ io.Reader, _ string, _ int64) (string, error) {
@@ -163,7 +186,7 @@ func TestUploadImage_Success(t *testing.T) {
 	}
 	setMockStorage(t, mock)
 
-	body, ct := buildImageBody(t, "image", "photo.png", pngBytes())
+	body, ct := buildImageBody(t, "image", "photo.png", pngBytes(), "TEST123")
 	req := httptest.NewRequest(http.MethodPost, "/api/images/upload", body)
 	req.Header.Set("Content-Type", ct)
 	rr := httptest.NewRecorder()
@@ -172,11 +195,41 @@ func TestUploadImage_Success(t *testing.T) {
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rr.Code, rr.Body.String())
 	}
+
 	if !strings.HasPrefix(capturedKey, "images/") {
 		t.Errorf("storage key should start with 'images/', got: %s", capturedKey)
 	}
 	if !strings.HasSuffix(capturedKey, ".png") {
 		t.Errorf("storage key should end with '.png', got: %s", capturedKey)
+	}
+}
+
+func TestUploadImage_MissingLobbyCode(t *testing.T) {
+	setMockStorage(t, &mockStorageClient{})
+
+	body, ct := buildImageBody(t, "image", "photo.png", pngBytes())
+	req := httptest.NewRequest(http.MethodPost, "/api/images/upload", body)
+	req.Header.Set("Content-Type", ct)
+	rr := httptest.NewRecorder()
+	UploadImage(rr, req)
+
+	if rr.Code != http.StatusBadRequest {
+		t.Errorf("expected 400, got %d", rr.Code)
+	}
+}
+
+func TestUploadImage_LobbyNotFound(t *testing.T) {
+	setMockStorage(t, &mockStorageClient{})
+	setImageUploadLobby(t, nil, nil)
+
+	body, ct := buildImageBody(t, "image", "photo.png", pngBytes(), "MISSING")
+	req := httptest.NewRequest(http.MethodPost, "/api/images/upload", body)
+	req.Header.Set("Content-Type", ct)
+	rr := httptest.NewRecorder()
+	UploadImage(rr, req)
+
+	if rr.Code != http.StatusNotFound {
+		t.Errorf("expected 404, got %d", rr.Code)
 	}
 }
 

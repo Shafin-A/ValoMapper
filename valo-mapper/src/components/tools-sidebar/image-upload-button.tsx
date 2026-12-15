@@ -12,6 +12,7 @@ import { toast } from "sonner";
 import React, { useCallback, useRef, useState } from "react";
 import type { ImageCanvas } from "@/lib/types";
 import { useTranslations } from "next-intl";
+import { useParams } from "next/navigation";
 
 interface ImageUploadButtonProps extends React.ComponentPropsWithoutRef<
   typeof Button
@@ -25,6 +26,7 @@ export const ImageUploadButton = React.forwardRef<
   ImageUploadButtonProps
 >(({ mapPosition, onImageAdded, onClick, ...props }, ref) => {
   const t = useTranslations("canvas.imageUpload");
+  const params = useParams<{ lobbyCode?: string }>();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { setImagesOnCanvas } = useCanvasEntityActions();
   const [isUploading, setIsUploading] = useState(false);
@@ -83,6 +85,7 @@ export const ImageUploadButton = React.forwardRef<
         try {
           const formData = new FormData();
           formData.append("image", file);
+          formData.append("lobbyCode", params?.lobbyCode ?? "");
           const response = await fetch("/api/images/upload", {
             method: "POST",
             body: formData,
@@ -130,7 +133,7 @@ export const ImageUploadButton = React.forwardRef<
         event.target.value = "";
       }
     },
-    [mapPosition, onImageAdded, setImagesOnCanvas, t],
+    [mapPosition, onImageAdded, params?.lobbyCode, setImagesOnCanvas, t],
   );
 
   const handleClick = useCallback(

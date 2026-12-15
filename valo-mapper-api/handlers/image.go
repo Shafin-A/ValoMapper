@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"valo-mapper-api/middleware"
+	"valo-mapper-api/models"
 	"valo-mapper-api/storage"
 	"valo-mapper-api/utils"
 
@@ -15,6 +16,8 @@ import (
 )
 
 const maxImageUploadBytes = 5 << 20
+
+var getLobbyMetaByCodeForImageUpload = models.GetLobbyMetaByCode
 
 var allowedImageTypes = map[string]string{
 	"image/jpeg": ".jpg",
@@ -62,6 +65,22 @@ func UploadImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = file.Close() }()
+
+	lobbyCode := strings.TrimSpace(r.FormValue("lobbyCode"))
+	if lobbyCode == "" {
+		utils.SendJSONError(w, utils.NewBadRequest("Missing lobby code"), middleware.GetRequestID(r))
+		return
+	}
+
+	lobby, err := getLobbyMetaByCodeForImageUpload(lobbyCode)
+	if err != nil {
+		utils.SendJSONError(w, utils.NewInternal("Unable to verify lobby", err), middleware.GetRequestID(r))
+		return
+	}
+	if lobby == nil {
+		utils.SendJSONError(w, utils.NewNotFound("Lobby not found"), middleware.GetRequestID(r))
+		return
+	}
 
 	// Validate by actual bytes to avoid relying only on client-supplied headers.
 	sniffBuf := make([]byte, 512)

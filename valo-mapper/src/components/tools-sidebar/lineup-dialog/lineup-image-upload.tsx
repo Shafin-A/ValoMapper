@@ -9,6 +9,7 @@ import { Upload, X, Expand, Loader2 } from "lucide-react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { useParams } from "next/navigation";
 import {
   Carousel,
   CarouselContent,
@@ -32,6 +33,7 @@ export const LineupImageUpload = ({
 }: LineupImageUploadProps) => {
   const t = useTranslations("canvas.lineup");
   const tImageUpload = useTranslations("canvas.imageUpload");
+  const params = useParams<{ lobbyCode?: string }>();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -66,6 +68,7 @@ export const LineupImageUpload = ({
       const uploads = validFiles.map(async (file) => {
         const formData = new FormData();
         formData.append("image", file);
+        formData.append("lobbyCode", params?.lobbyCode ?? "");
         const response = await fetch("/api/images/upload", {
           method: "POST",
           body: formData,
