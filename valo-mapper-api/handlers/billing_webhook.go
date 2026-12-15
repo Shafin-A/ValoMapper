@@ -92,6 +92,15 @@ func HandleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := models.MarkStripeWebhookEventProcessed(r.Context(), eventID); err != nil {
+		stripeWebhookFailed.Add(1)
+		if releaseErr := models.ReleaseStripeWebhookEventClaim(r.Context(), eventID); releaseErr != nil {
+			slog.Error("failed to release stripe webhook event claim", "request_id", requestID, "event_id", eventID, "error", releaseErr)
+		}
+		utils.SendJSONError(w, utils.NewInternal("Unable to process Stripe event", err), requestID)
+		return
+	}
+
 	if !processed {
 		slog.Info("stripe webhook ignored", "request_id", requestID, "event_type", event.Type, "reason", reason)
 		utils.SendJSON(w, http.StatusOK, map[string]string{

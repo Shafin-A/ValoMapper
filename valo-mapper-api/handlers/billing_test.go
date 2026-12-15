@@ -18,6 +18,7 @@ import (
 	"firebase.google.com/go/v4/auth"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/stripe/stripe-go/v82"
 	"github.com/stripe/stripe-go/v82/webhook"
 )
@@ -337,6 +338,51 @@ func TestCreateCheckoutSession(t *testing.T) {
 		CreateCheckoutSession(w, req)
 
 		assert.Equal(t, http.StatusConflict, w.Code)
+	})
+
+	t.Run("allows checkout for a stack-only member", func(t *testing.T) {
+		owner := testutils.CreateTestUser(t, pool, "firebase-checkout-stack-owner")
+		member := testutils.CreateTestUser(t, pool, "firebase-checkout-stack-member")
+
+		_, err := pool.Exec(context.Background(), `
+			UPDATE users
+			SET is_subscribed = TRUE, subscription_plan = 'stack'
+			WHERE id = $1
+		`, owner.ID)
+		assert.NoError(t, err)
+		_, err = pool.Exec(context.Background(), `
+			INSERT INTO stack_members (owner_user_id, member_user_id, status, joined_at)
+			VALUES ($1, $2, 'active', NOW())
+		`, owner.ID, member.ID)
+		assert.NoError(t, err)
+
+		findStripePriceForPlanFn = func(plan services.CheckoutPlan) (*stripe.Price, error) {
+			return &stripe.Price{ID: "price_test_stack_member_checkout"}, nil
+		}
+		mockAuth.VerifyTokenFunc = func(ctx context.Context, idToken string) (*auth.Token, error) {
+			return &auth.Token{UID: *member.FirebaseUID}, nil
+		}
+		mockAuth.GetUserFunc = func(ctx context.Context, uid string) (*auth.UserRecord, error) {
+			return &auth.UserRecord{
+				UserInfo:      &auth.UserInfo{UID: uid, Email: *member.Email},
+				EmailVerified: true,
+			}, nil
+		}
+		createStripeCheckoutSessionFn = func(params *stripe.CheckoutSessionParams) (*stripe.CheckoutSession, error) {
+			return &stripe.CheckoutSession{
+				ID:  "cs_test_stack_member",
+				URL: "https://checkout.stripe.com/c/pay/cs_test_stack_member",
+			}, nil
+		}
+
+		req := testutils.MakeRequest(t, http.MethodPost, "/api/billing/checkout-session", map[string]string{
+			"plan": "monthly",
+		}, "valid-token")
+		w := httptest.NewRecorder()
+
+		CreateCheckoutSession(w, req)
+
+		assert.Equal(t, http.StatusOK, w.Code)
 	})
 
 	t.Run("recovers stale stripe subscription id and allows checkout", func(t *testing.T) {
@@ -1606,6 +1652,72 @@ func TestHandleStripeWebhook(t *testing.T) {
 		assert.True(t, updatedUser.IsSubscribed)
 		assert.Nil(t, updatedUser.SubscriptionEndedAt)
 	})
+
+	t.Run("reclaims a stale webhook processing claim", func(t *testing.T) {
+		eventID := "evt_stale_processing_claim"
+		claimed, err := models.ClaimStripeWebhookEvent(context.Background(), eventID, "customer.subscription.updated")
+		require.NoError(t, err)
+		require.True(t, claimed)
+
+		_, err = pool.Exec(context.Background(), `
+			UPDATE stripe_webhook_events
+			SET processed_at = NULL,
+			    processing_started_at = NOW() - INTERVAL '10 minutes'
+			WHERE event_id = $1
+		`, eventID)
+		require.NoError(t, err)
+
+		claimed, err = models.ClaimStripeWebhookEvent(context.Background(), eventID, "customer.subscription.updated")
+		require.NoError(t, err)
+		assert.True(t, claimed)
+
+		require.NoError(t, models.ReleaseStripeWebhookEventClaim(context.Background(), eventID))
+	})
+
+	t.Run("ignores an older subscription event", func(t *testing.T) {
+		testUser := testutils.CreateTestUser(t, pool, "firebase-stripe-uid-out-of-order")
+		const subscriptionID = "sub_out_of_order"
+
+		newerPayload := buildStripeEventPayloadWithCreated(t, "evt_newer_subscription_state", 200, "customer.subscription.updated", map[string]any{
+			"id":                   subscriptionID,
+			"object":               "subscription",
+			"status":               "active",
+			"cancel_at_period_end": false,
+			"cancel_at":            0,
+			"metadata": map[string]string{
+				"firebaseUid": *testUser.FirebaseUID,
+			},
+		})
+		newerReq := newSignedStripeWebhookRequest(newerPayload, webhookSecret)
+		newerResp := httptest.NewRecorder()
+		HandleStripeWebhook(newerResp, newerReq)
+		require.Equal(t, http.StatusOK, newerResp.Code)
+
+		olderPayload := buildStripeEventPayloadWithCreated(t, "evt_older_subscription_state", 100, "customer.subscription.updated", map[string]any{
+			"id":                   subscriptionID,
+			"object":               "subscription",
+			"status":               "canceled",
+			"cancel_at_period_end": false,
+			"cancel_at":            0,
+			"metadata": map[string]string{
+				"firebaseUid": *testUser.FirebaseUID,
+			},
+		})
+		olderReq := newSignedStripeWebhookRequest(olderPayload, webhookSecret)
+		olderResp := httptest.NewRecorder()
+		HandleStripeWebhook(olderResp, olderReq)
+		require.Equal(t, http.StatusOK, olderResp.Code)
+
+		var response map[string]string
+		testutils.ParseJSONResponse(t, olderResp, &response)
+		assert.Equal(t, "ignored", response["status"])
+		assert.Equal(t, "out-of-order-event", response["reason"])
+
+		updatedUser, err := models.GetUserByID(testUser.ID)
+		require.NoError(t, err)
+		require.NotNil(t, updatedUser)
+		assert.True(t, updatedUser.IsSubscribed)
+	})
 }
 
 func newSignedStripeWebhookRequest(payload []byte, secret string) *http.Request {
@@ -1647,9 +1759,16 @@ func buildStripeEventPayload(t *testing.T, eventID, eventType string, dataObject
 		eventID = "evt_" + uuid.NewString()
 	}
 
+	return buildStripeEventPayloadWithCreated(t, eventID, 0, eventType, dataObject)
+}
+
+func buildStripeEventPayloadWithCreated(t *testing.T, eventID string, created int64, eventType string, dataObject map[string]any) []byte {
+	t.Helper()
+
 	payload, err := json.Marshal(map[string]any{
-		"id":   eventID,
-		"type": eventType,
+		"id":      eventID,
+		"created": created,
+		"type":    eventType,
 		"data": map[string]any{
 			"object": dataObject,
 		},

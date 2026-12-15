@@ -92,7 +92,7 @@ func (bs *BillingService) CreateCheckoutSession(
 			return errors.New("checkout-user-not-found")
 		}
 
-		if user.IsSubscribed {
+		if user.HasActivePersonalSubscription() {
 			recovered, err := bs.recoverStaleStripeSubscriptionForCheckout(user)
 			if err != nil {
 				return err

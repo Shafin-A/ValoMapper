@@ -577,3 +577,67 @@ func (u *User) UpdateStripeBillingState(
 
 	return u.refreshEffectiveSubscriptionState()
 }
+
+func (u *User) UpdateStripeBillingStateForEvent(
+	stripeCustomerID *string,
+	stripeSubscriptionID *string,
+	isSubscribed bool,
+	subscriptionEndedAt *time.Time,
+	subscriptionTrialEndsAt *time.Time,
+	subscriptionPlan *string,
+	eventCreated int64,
+) (bool, error) {
+	conn, err := db.GetDB()
+	if err != nil {
+		return false, err
+	}
+
+	ctx := context.Background()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		_ = tx.Rollback(ctx)
+	}()
+
+	err = tx.QueryRow(ctx, `
+		UPDATE users
+		SET stripe_customer_id = $1,
+		    stripe_subscription_id = $2,
+		    is_subscribed = $3,
+		    has_ever_personal_subscription = CASE WHEN $3 THEN TRUE ELSE has_ever_personal_subscription END,
+		    subscription_ended_at = $4,
+		    subscription_trial_ends_at = $5,
+		    subscription_plan = $6,
+		    stripe_subscription_event_created_at = CASE
+		        WHEN $8 > 0 THEN GREATEST(COALESCE(stripe_subscription_event_created_at, 0), $8)
+		        ELSE stripe_subscription_event_created_at
+		    END,
+		    updated_at = NOW()
+		WHERE id = $7
+		  AND ($8 <= 0 OR stripe_subscription_event_created_at IS NULL OR $8 >= stripe_subscription_event_created_at)
+		RETURNING updated_at
+	`, stripeCustomerID, stripeSubscriptionID, isSubscribed, subscriptionEndedAt, subscriptionTrialEndsAt, subscriptionPlan, u.ID, eventCreated).Scan(&u.UpdatedAt)
+	if err == pgx.ErrNoRows {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+
+	u.StripeCustomerID = stripeCustomerID
+	u.StripeSubscriptionID = stripeSubscriptionID
+	u.applyPersonalBillingState(
+		isSubscribed,
+		subscriptionEndedAt,
+		subscriptionTrialEndsAt,
+		subscriptionPlan,
+	)
+
+	return true, u.refreshEffectiveSubscriptionState()
+}

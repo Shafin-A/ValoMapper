@@ -59,8 +59,20 @@ func (bs *BillingService) ProcessStripeSubscriptionEvent(event stripe.Event) (bo
 		subscriptionPlan = &planVal
 	}
 
-	if err := user.UpdateStripeBillingState(nextStripeCustomerID, nextStripeSubscriptionID, isSubscribed, subscriptionEndedAt, subscriptionTrialEndsAt, subscriptionPlan); err != nil {
+	updated, err := user.UpdateStripeBillingStateForEvent(
+		nextStripeCustomerID,
+		nextStripeSubscriptionID,
+		isSubscribed,
+		subscriptionEndedAt,
+		subscriptionTrialEndsAt,
+		subscriptionPlan,
+		event.Created,
+	)
+	if err != nil {
 		return false, "", err
+	}
+	if !updated {
+		return false, "out-of-order-event", nil
 	}
 
 	trialApplied := strings.EqualFold(strings.TrimSpace(stripeSubscription.Metadata["trialApplied"]), "true")
