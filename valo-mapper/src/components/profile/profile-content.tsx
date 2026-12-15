@@ -433,7 +433,11 @@ export const ProfileContent = () => {
 
             <ProfileSubscriptionSection
               hasValoMapperPremium={hasValoMapperPremium}
+              hasPersonalSubscription={user.personalIsSubscribed === true}
               hasScheduledCancellation={hasScheduledCancellation}
+              hasScheduledPersonalCancellation={
+                hasScheduledPersonalCancellation
+              }
               hasActivePremiumTrial={hasActivePremiumTrial}
               subscriptionBadgeText={subscriptionBadgeText}
               subscriptionSummary={subscriptionSummary}

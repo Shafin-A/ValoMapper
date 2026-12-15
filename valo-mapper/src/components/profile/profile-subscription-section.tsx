@@ -16,7 +16,9 @@ import { useTranslations } from "next-intl";
 
 interface ProfileSubscriptionSectionProps {
   hasValoMapperPremium: boolean;
+  hasPersonalSubscription: boolean;
   hasScheduledCancellation: boolean;
+  hasScheduledPersonalCancellation: boolean;
   hasActivePremiumTrial: boolean;
   subscriptionBadgeText: string;
   subscriptionSummary: string;
@@ -35,7 +37,9 @@ interface ProfileSubscriptionSectionProps {
 
 export const ProfileSubscriptionSection = ({
   hasValoMapperPremium,
+  hasPersonalSubscription,
   hasScheduledCancellation,
+  hasScheduledPersonalCancellation,
   hasActivePremiumTrial,
   subscriptionStartedText,
   subscriptionBadgeText,
@@ -52,6 +56,54 @@ export const ProfileSubscriptionSection = ({
   onCancelSubscription,
 }: ProfileSubscriptionSectionProps) => {
   const t = useTranslations("profile.subscription");
+
+  const resumeSubscriptionButton = (
+    <Button
+      size="sm"
+      variant="outline"
+      onClick={onResumeSubscription}
+      disabled={isResumePending}
+    >
+      {isResumePending && (
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+      )}
+      {t("undoCancel")}
+    </Button>
+  );
+
+  const cancelSubscriptionButton = (
+    <AlertDialog>
+      <AlertDialogTrigger asChild>
+        <Button
+          variant="destructive"
+          size="sm"
+          disabled={isCancelPending || isResumePending}
+        >
+          {isCancelPending && (
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+          )}
+          {t("cancelSubscription")}
+        </Button>
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{t("cancelTitle")}</AlertDialogTitle>
+          <AlertDialogDescription>
+            {t("cancelDescription")}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t("keepSubscription")}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={onCancelSubscription}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/70"
+          >
+            {t("confirmCancel")}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 
   return (
     <div className="space-y-2">
@@ -85,74 +137,46 @@ export const ProfileSubscriptionSection = ({
               {t("loadingPermissions")}
             </p>
           ) : isActiveStackMember ? (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="outline" size="sm" disabled={isLeavingStack}>
-                  {isLeavingStack && (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  )}
-                  {t("leaveStack")}
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t("leaveStackTitle")}</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {t("leaveStackDescription")}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t("stayInStack")}</AlertDialogCancel>
-                  <AlertDialogAction onClick={onLeaveActiveStack}>
+            <div className="flex flex-wrap gap-2">
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button variant="outline" size="sm" disabled={isLeavingStack}>
+                    {isLeavingStack && (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    )}
                     {t("leaveStack")}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          ) : hasScheduledCancellation ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={onResumeSubscription}
-              disabled={isResumePending}
-            >
-              {isResumePending && (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              )}
-              {t("undoCancel")}
-            </Button>
-          ) : (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  disabled={isCancelPending || isResumePending}
-                >
-                  {isCancelPending && (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>{t("leaveStackTitle")}</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      {t("leaveStackDescription")}
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>{t("stayInStack")}</AlertDialogCancel>
+                    <AlertDialogAction onClick={onLeaveActiveStack}>
+                      {t("leaveStack")}
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+              {hasPersonalSubscription
+                ? hasScheduledPersonalCancellation
+                  ? resumeSubscriptionButton
+                  : cancelSubscriptionButton
+                : (
+                    <CheckoutPlanDialog
+                      returnToPath={returnToPath}
+                      trigger={<Button size="sm">{t("upgrade")}</Button>}
+                    />
                   )}
-                  {t("cancelSubscription")}
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>{t("cancelTitle")}</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {t("cancelDescription")}
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>{t("keepSubscription")}</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={onCancelSubscription}
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/70"
-                  >
-                    {t("confirmCancel")}
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            </div>
+          ) : hasScheduledCancellation ? (
+            resumeSubscriptionButton
+          ) : (
+            cancelSubscriptionButton
           )
         ) : (
           <CheckoutPlanDialog

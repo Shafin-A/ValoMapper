@@ -408,6 +408,55 @@ describe("ProfileContent", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Leave Stack")).toBeInTheDocument();
+    expect(screen.getByTestId("checkout-plan-dialog")).toBeInTheDocument();
+  });
+
+  it("renders personal subscription controls for a stack member", () => {
+    mockUseUser.mockReturnValue({
+      data: buildUser({
+        id: 212,
+        isSubscribed: true,
+        subscriptionPlan: "stack",
+        personalIsSubscribed: true,
+        personalSubscriptionPlan: "monthly",
+      }),
+      isLoading: false,
+      isError: false,
+      error: null,
+      refetch: jest.fn(),
+    });
+
+    mockUseStackMembers.mockReturnValue({
+      data: {
+        owner: {
+          userId: 313,
+          name: "Stack Captain",
+          email: "captain@example.com",
+        },
+        members: [
+          {
+            id: 3,
+            ownerUserId: 313,
+            memberUserId: 212,
+            status: "active",
+            invitedAt: "2026-01-01T00:00:00.000Z",
+            joinedAt: "2026-01-02T00:00:00.000Z",
+          },
+        ],
+        canManage: false,
+      },
+      isLoading: false,
+      error: null,
+      refetch: jest.fn(),
+    } as unknown as ReturnType<typeof useStackMembers>);
+
+    render(<ProfileContent />);
+
+    expect(screen.getByText("Leave Stack")).toBeInTheDocument();
+    expect(screen.getByText("Cancel Subscription")).toBeInTheDocument();
+    expect(
+      screen.queryByTestId("checkout-plan-dialog"),
+    ).not.toBeInTheDocument();
   });
 
   it("renders stack member with scheduled personal plan cancellation", () => {
@@ -418,7 +467,7 @@ describe("ProfileContent", () => {
         subscriptionPlan: "stack",
         personalIsSubscribed: true,
         personalSubscriptionPlan: "yearly",
-        personalSubscriptionEndedAt: "2026-12-31T00:00:00.000Z",
+        personalSubscriptionEndedAt: "2099-12-31T00:00:00.000Z",
       }),
       isLoading: false,
       isError: false,
@@ -462,6 +511,7 @@ describe("ProfileContent", () => {
         /Your personal yearly subscription is scheduled to cancel on/i,
       ),
     ).toBeInTheDocument();
+    expect(screen.getByText("Undo Cancellation")).toBeInTheDocument();
   });
 
   it("renders pending stack invites for non-stack users", () => {
