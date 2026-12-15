@@ -33,7 +33,7 @@ RUN cargo build --release -p vrfkit --features export --locked
 ENTRYPOINT ["/src/target/release/vrfkit"]
 
 # ---- Go ----
-FROM golang:1.26-bookworm AS gobuild
+FROM golang:1.27.5-bookworm AS gobuild
 
 WORKDIR /app
 
