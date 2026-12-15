@@ -2,6 +2,7 @@ package models
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -367,6 +368,56 @@ func TestCountStrategiesByUserID(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 0, count)
 	})
+}
+
+func TestSaveStrategyForFreeUserSerializesLimit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("Skipping integration test")
+	}
+
+	pool := setupTestDB(t)
+	defer cleanupTestDB(t, pool)
+	truncateTables(t, pool, "strategies", "folders", "lobbies", "maps", "users")
+
+	user := createTestUser(t, pool, "free-limit-race")
+	lobbyOne := createTestLobby(t, pool, "RACE001")
+	lobbyTwo := createTestLobby(t, pool, "RACE002")
+
+	var ready sync.WaitGroup
+	ready.Add(2)
+	start := make(chan struct{})
+	results := make(chan bool, 2)
+	errorsCh := make(chan error, 2)
+
+	save := func(lobbyCode string) {
+		ready.Done()
+		<-start
+		saved, err := SaveStrategyForFreeUser(&Strategy{
+			UserID:    user.ID,
+			LobbyCode: lobbyCode,
+			Name:      "Concurrent strategy",
+		})
+		results <- saved
+		errorsCh <- err
+	}
+
+	go save(lobbyOne.Code)
+	go save(lobbyTwo.Code)
+	ready.Wait()
+	close(start)
+
+	savedCount := 0
+	for range 2 {
+		require.NoError(t, <-errorsCh)
+		if <-results {
+			savedCount++
+		}
+	}
+	assert.Equal(t, 1, savedCount)
+
+	count, err := CountStrategiesByUserID(user.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
 }
 
 func TestDeleteExcessStrategiesForUser(t *testing.T) {

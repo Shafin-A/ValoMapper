@@ -62,6 +62,10 @@ func (fs *FolderService) CreateFolder(user *models.User, req CreateFolderRequest
 		return nil, ErrFolderNameRequired
 	}
 
+	if err := fs.validateFolderOwnership(user, req.ParentFolderID); err != nil {
+		return nil, err
+	}
+
 	folder := &models.Folder{
 		UserID:         user.ID,
 		Name:           req.Name,
@@ -114,6 +118,9 @@ func (fs *FolderService) UpdateFolder(user *models.User, folderID int, req Updat
 		folder.Name = *req.Name
 	}
 	if req.ParentFolderID != nil {
+		if err := fs.validateFolderOwnership(user, req.ParentFolderID); err != nil {
+			return nil, err
+		}
 		folder.ParentFolderID = req.ParentFolderID
 	}
 
@@ -122,6 +129,24 @@ func (fs *FolderService) UpdateFolder(user *models.User, folderID int, req Updat
 	}
 
 	return folder, nil
+}
+
+func (fs *FolderService) validateFolderOwnership(user *models.User, folderID *int) error {
+	if folderID == nil {
+		return nil
+	}
+
+	folder, err := fs.repo.GetFolderByID(*folderID)
+	if err != nil {
+		return err
+	}
+	if folder == nil {
+		return ErrFolderNotFound
+	}
+	if folder.UserID != user.ID {
+		return ErrFolderAccessDenied
+	}
+	return nil
 }
 
 func (fs *FolderService) DeleteFolder(user *models.User, folderID int) error {

@@ -80,13 +80,34 @@ func TestCreateStrategy(t *testing.T) {
 			getLobbyMetaFn: func(code string) (*models.LobbyMeta, error) {
 				return &models.LobbyMeta{Code: code}, nil
 			},
-			countFn: func(userID int) (int, error) { return 1, nil },
+			saveFreeFn: func(s *models.Strategy) (bool, error) { return false, nil },
 		})
 
 		w := httptest.NewRecorder()
 		CreateStrategy(w, strategyRequest(t, freeUser, http.MethodPost, "", CreateStrategyRequest{
 			LobbyCode: "ABCDEFG",
 			Name:      "Test Strategy",
+		}))
+
+		assert.Equal(t, http.StatusForbidden, w.Code)
+	})
+
+	t.Run("rejects another user's folder", func(t *testing.T) {
+		folderID := 7
+		useStrategyRepo(t, &mockStrategyHandlerRepo{
+			getLobbyMetaFn: func(code string) (*models.LobbyMeta, error) {
+				return &models.LobbyMeta{Code: code}, nil
+			},
+			getFolderFn: func(id int) (*models.Folder, error) {
+				return &models.Folder{ID: id, UserID: user.ID + 1}, nil
+			},
+		})
+
+		w := httptest.NewRecorder()
+		CreateStrategy(w, strategyRequest(t, user, http.MethodPost, "", CreateStrategyRequest{
+			LobbyCode: "ABCDEFG",
+			Name:      "Test Strategy",
+			FolderID:  &folderID,
 		}))
 
 		assert.Equal(t, http.StatusForbidden, w.Code)

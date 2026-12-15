@@ -180,8 +180,10 @@ type mockStrategyHandlerRepo struct {
 	getLobbyMetaFn    func(code string) (*models.LobbyMeta, error)
 	existsFn          func(userID int, lobbyCode string) (bool, error)
 	countFn           func(userID int) (int, error)
+	saveFreeFn        func(s *models.Strategy) (bool, error)
 	summariesFn       func(userID int, folderID *int) ([]models.StrategySummary, error)
 	getStrategyByIDFn func(id int) (*models.Strategy, error)
+	getFolderFn       func(id int) (*models.Folder, error)
 	saveFn            func(s *models.Strategy) error
 	updateFn          func(s *models.Strategy) error
 	deleteFn          func(s *models.Strategy) error
@@ -208,6 +210,13 @@ func (m *mockStrategyHandlerRepo) CountStrategiesByUserID(userID int) (int, erro
 	return m.countFn(userID)
 }
 
+func (m *mockStrategyHandlerRepo) SaveStrategyForFreeUser(s *models.Strategy) (bool, error) {
+	if m.saveFreeFn == nil {
+		return true, nil
+	}
+	return m.saveFreeFn(s)
+}
+
 func (m *mockStrategyHandlerRepo) GetStrategySummariesByUserID(userID int, folderID *int) ([]models.StrategySummary, error) {
 	if m.summariesFn == nil {
 		return nil, nil
@@ -220,6 +229,13 @@ func (m *mockStrategyHandlerRepo) GetStrategyByID(id int) (*models.Strategy, err
 		return nil, nil
 	}
 	return m.getStrategyByIDFn(id)
+}
+
+func (m *mockStrategyHandlerRepo) GetFolderByID(folderID int) (*models.Folder, error) {
+	if m.getFolderFn == nil {
+		return nil, nil
+	}
+	return m.getFolderFn(folderID)
 }
 
 func (m *mockStrategyHandlerRepo) SaveStrategy(s *models.Strategy) error {

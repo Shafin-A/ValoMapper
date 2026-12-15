@@ -20,6 +20,8 @@ type Strategy struct {
 	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
+const FreeStrategyLimit = 1
+
 type StrategySummary struct {
 	ID            int
 	UserID        int
@@ -55,6 +57,54 @@ func (s *Strategy) Save() error {
 		&s.CreatedAt,
 		&s.UpdatedAt,
 	)
+}
+
+func SaveStrategyForFreeUser(s *Strategy) (bool, error) {
+	conn, err := db.GetDB()
+	if err != nil {
+		return false, err
+	}
+
+	ctx := context.Background()
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var lockedUserID int
+	if err := tx.QueryRow(ctx,
+		`SELECT id FROM users WHERE id = $1 FOR UPDATE`,
+		s.UserID,
+	).Scan(&lockedUserID); err != nil {
+		return false, err
+	}
+
+	var count int
+	if err := tx.QueryRow(ctx,
+		`SELECT COUNT(*) FROM strategies WHERE user_id = $1`,
+		s.UserID,
+	).Scan(&count); err != nil {
+		return false, err
+	}
+	if count >= FreeStrategyLimit {
+		return false, nil
+	}
+
+	err = tx.QueryRow(ctx,
+		`INSERT INTO strategies (user_id, folder_id, lobby_code, name, tags, is_favorite, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+		RETURNING id, created_at, updated_at`,
+		s.UserID, s.FolderID, s.LobbyCode, s.Name, strategyTagsOrEmpty(s.Tags), s.IsFavorite,
+	).Scan(&s.ID, &s.CreatedAt, &s.UpdatedAt)
+	if err != nil {
+		return false, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *Strategy) Update() error {

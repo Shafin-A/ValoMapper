@@ -24,8 +24,10 @@ type StrategyRepository interface {
 	GetLobbyMetaByCode(code string) (*models.LobbyMeta, error)
 	StrategyExistsByUserAndLobby(userID int, lobbyCode string) (bool, error)
 	CountStrategiesByUserID(userID int) (int, error)
+	SaveStrategyForFreeUser(s *models.Strategy) (bool, error)
 	GetStrategySummariesByUserID(userID int, folderID *int) ([]models.StrategySummary, error)
 	GetStrategyByID(id int) (*models.Strategy, error)
+	GetFolderByID(folderID int) (*models.Folder, error)
 	SaveStrategy(s *models.Strategy) error
 	UpdateStrategy(s *models.Strategy) error
 	DeleteStrategy(s *models.Strategy) error
@@ -42,11 +44,17 @@ func (r *defaultStrategyRepository) StrategyExistsByUserAndLobby(userID int, lob
 func (r *defaultStrategyRepository) CountStrategiesByUserID(userID int) (int, error) {
 	return models.CountStrategiesByUserID(userID)
 }
+func (r *defaultStrategyRepository) SaveStrategyForFreeUser(s *models.Strategy) (bool, error) {
+	return models.SaveStrategyForFreeUser(s)
+}
 func (r *defaultStrategyRepository) GetStrategySummariesByUserID(userID int, folderID *int) ([]models.StrategySummary, error) {
 	return models.GetStrategySummariesByUserID(userID, folderID)
 }
 func (r *defaultStrategyRepository) GetStrategyByID(id int) (*models.Strategy, error) {
 	return models.GetStrategyByID(id)
+}
+func (r *defaultStrategyRepository) GetFolderByID(folderID int) (*models.Folder, error) {
+	return models.GetFolderByID(folderID)
 }
 func (r *defaultStrategyRepository) SaveStrategy(s *models.Strategy) error   { return s.Save() }
 func (r *defaultStrategyRepository) UpdateStrategy(s *models.Strategy) error { return s.Update() }
@@ -137,14 +145,8 @@ func (ss *StrategyService) CreateStrategy(user *models.User, req CreateStrategyR
 		return nil, ErrStrategyAlreadySaved
 	}
 
-	if !user.IsSubscribed {
-		strategyCount, err := ss.repo.CountStrategiesByUserID(user.ID)
-		if err != nil {
-			return nil, err
-		}
-		if strategyCount >= FreeStrategyLimit {
-			return nil, ErrStrategyFreePlanLimit
-		}
+	if err := ss.validateFolderOwnership(user, req.FolderID); err != nil {
+		return nil, err
 	}
 
 	strategy := &models.Strategy{
@@ -154,7 +156,16 @@ func (ss *StrategyService) CreateStrategy(user *models.User, req CreateStrategyR
 		Name:      req.Name,
 	}
 
-	if err := ss.repo.SaveStrategy(strategy); err != nil {
+	if user.IsSubscribed {
+		err = ss.repo.SaveStrategy(strategy)
+	} else {
+		var saved bool
+		saved, err = ss.repo.SaveStrategyForFreeUser(strategy)
+		if err == nil && !saved {
+			return nil, ErrStrategyFreePlanLimit
+		}
+	}
+	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == pgerrcode.UniqueViolation {
 			return nil, ErrStrategyAlreadySaved
@@ -216,6 +227,9 @@ func (ss *StrategyService) UpdateStrategy(user *models.User, strategyID int, req
 		strategy.Name = *req.Name
 	}
 	if req.HasFolderID {
+		if err := ss.validateFolderOwnership(user, req.FolderID); err != nil {
+			return nil, err
+		}
 		strategy.FolderID = req.FolderID
 	}
 	if req.HasTags {
@@ -257,6 +271,24 @@ func (ss *StrategyService) UpdateStrategy(user *models.User, strategyID int, req
 		LobbyCode:     lobby.Code,
 		UpdatedAt:     lobby.UpdatedAt,
 	}, nil
+}
+
+func (ss *StrategyService) validateFolderOwnership(user *models.User, folderID *int) error {
+	if folderID == nil {
+		return nil
+	}
+
+	folder, err := ss.repo.GetFolderByID(*folderID)
+	if err != nil {
+		return err
+	}
+	if folder == nil {
+		return ErrFolderNotFound
+	}
+	if folder.UserID != user.ID {
+		return ErrFolderAccessDenied
+	}
+	return nil
 }
 
 func (ss *StrategyService) DeleteStrategy(user *models.User, strategyID int) error {

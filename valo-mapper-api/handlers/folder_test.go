@@ -55,6 +55,23 @@ func TestCreateFolder(t *testing.T) {
 		assert.Equal(t, user.ID, folder.UserID)
 	})
 
+	t.Run("rejects another user's parent folder", func(t *testing.T) {
+		parentID := 7
+		useFolderRepo(t, &mockFolderHandlerRepo{
+			getFolderFn: func(id int) (*models.Folder, error) {
+				return &models.Folder{ID: id, UserID: user.ID + 1}, nil
+			},
+		})
+
+		w := httptest.NewRecorder()
+		CreateFolder(w, folderRequest(t, user, http.MethodPost, "", CreateFolderRequest{
+			Name:           "Test Folder",
+			ParentFolderID: &parentID,
+		}))
+
+		assert.Equal(t, http.StatusForbidden, w.Code)
+	})
+
 	t.Run("rejects missing name", func(t *testing.T) {
 		useFolderRepo(t, &mockFolderHandlerRepo{})
 

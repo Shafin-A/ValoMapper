@@ -15,8 +15,10 @@ type mockStrategyRepo struct {
 	getLobbyMetaByCodeFn           func(code string) (*models.LobbyMeta, error)
 	strategyExistsByUserAndLobbyFn func(userID int, lobbyCode string) (bool, error)
 	countStrategiesByUserIDFn      func(userID int) (int, error)
+	saveStrategyForFreeUserFn      func(s *models.Strategy) (bool, error)
 	getStrategySummariesFn         func(userID int, folderID *int) ([]models.StrategySummary, error)
 	getStrategyByIDFn              func(id int) (*models.Strategy, error)
+	getFolderByIDFn                func(folderID int) (*models.Folder, error)
 	saveStrategyFn                 func(s *models.Strategy) error
 	updateStrategyFn               func(s *models.Strategy) error
 	deleteStrategyFn               func(s *models.Strategy) error
@@ -40,6 +42,12 @@ func (m *mockStrategyRepo) CountStrategiesByUserID(userID int) (int, error) {
 	}
 	return m.countStrategiesByUserIDFn(userID)
 }
+func (m *mockStrategyRepo) SaveStrategyForFreeUser(s *models.Strategy) (bool, error) {
+	if m.saveStrategyForFreeUserFn == nil {
+		return true, nil
+	}
+	return m.saveStrategyForFreeUserFn(s)
+}
 func (m *mockStrategyRepo) GetStrategySummariesByUserID(userID int, folderID *int) ([]models.StrategySummary, error) {
 	if m.getStrategySummariesFn == nil {
 		return nil, nil
@@ -51,6 +59,12 @@ func (m *mockStrategyRepo) GetStrategyByID(id int) (*models.Strategy, error) {
 		return nil, nil
 	}
 	return m.getStrategyByIDFn(id)
+}
+func (m *mockStrategyRepo) GetFolderByID(folderID int) (*models.Folder, error) {
+	if m.getFolderByIDFn == nil {
+		return nil, nil
+	}
+	return m.getFolderByIDFn(folderID)
 }
 func (m *mockStrategyRepo) SaveStrategy(s *models.Strategy) error {
 	if m.saveStrategyFn == nil {
@@ -103,8 +117,10 @@ func TestStrategyService_CreateStrategy(t *testing.T) {
 
 	t.Run("returns error when free user is at the strategy limit", func(t *testing.T) {
 		repo := &mockStrategyRepo{
-			getLobbyMetaByCodeFn:      func(code string) (*models.LobbyMeta, error) { return testLobby, nil },
-			countStrategiesByUserIDFn: func(userID int) (int, error) { return FreeStrategyLimit, nil },
+			getLobbyMetaByCodeFn: func(code string) (*models.LobbyMeta, error) { return testLobby, nil },
+			saveStrategyForFreeUserFn: func(s *models.Strategy) (bool, error) {
+				return false, nil
+			},
 		}
 		svc := newStrategyService(repo)
 
@@ -134,10 +150,9 @@ func TestStrategyService_CreateStrategy(t *testing.T) {
 
 	t.Run("returns error on duplicate lobby code for same user", func(t *testing.T) {
 		repo := &mockStrategyRepo{
-			getLobbyMetaByCodeFn:      func(code string) (*models.LobbyMeta, error) { return testLobby, nil },
-			countStrategiesByUserIDFn: func(userID int) (int, error) { return 0, nil },
-			saveStrategyFn: func(s *models.Strategy) error {
-				return &pgconn.PgError{Code: pgerrcode.UniqueViolation}
+			getLobbyMetaByCodeFn: func(code string) (*models.LobbyMeta, error) { return testLobby, nil },
+			saveStrategyForFreeUserFn: func(s *models.Strategy) (bool, error) {
+				return false, &pgconn.PgError{Code: pgerrcode.UniqueViolation}
 			},
 		}
 		svc := newStrategyService(repo)
@@ -148,6 +163,24 @@ func TestStrategyService_CreateStrategy(t *testing.T) {
 		)
 
 		assert.ErrorIs(t, err, ErrStrategyAlreadySaved)
+	})
+
+	t.Run("rejects another user's folder", func(t *testing.T) {
+		folderID := 7
+		repo := &mockStrategyRepo{
+			getLobbyMetaByCodeFn: func(code string) (*models.LobbyMeta, error) { return testLobby, nil },
+			getFolderByIDFn: func(id int) (*models.Folder, error) {
+				return &models.Folder{ID: id, UserID: 2}, nil
+			},
+		}
+		svc := newStrategyService(repo)
+
+		_, err := svc.CreateStrategy(
+			&models.User{ID: 1, IsSubscribed: true},
+			CreateStrategyRequest{LobbyCode: "AAAAA", Name: "Test", FolderID: &folderID},
+		)
+
+		assert.ErrorIs(t, err, ErrFolderAccessDenied)
 	})
 }
 
