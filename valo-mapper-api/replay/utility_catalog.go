@@ -260,6 +260,11 @@ var utilityCatalog = map[string]utilityCatalogEntry{
 	"Pawn_Stealth_E_TeleporterStationary_FakeTP": {kind: UtilityMarker, minBuild: 1300, ability: "gatecrash"},
 }
 
+const (
+	minUtilityBuildNumber = 1300
+	maxUtilityBuildNumber = 1311
+)
+
 func utilityBuildNumber(build string) (int, bool) {
 	parts := strings.Split(strings.TrimSpace(build), ".")
 	if len(parts) != 2 {
@@ -274,6 +279,11 @@ func utilityBuildNumber(build string) (int, bool) {
 		return 0, false
 	}
 	return major*100 + minor, true
+}
+
+func isSupportedUtilityBuild(buildNumber int) bool {
+	return buildNumber >= minUtilityBuildNumber &&
+		buildNumber <= maxUtilityBuildNumber
 }
 
 func classBasename(classPath string) string {

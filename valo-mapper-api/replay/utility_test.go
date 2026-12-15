@@ -91,14 +91,16 @@ func TestUtilityCatalogIsExactAndBuildAware(t *testing.T) {
 		{"13.09", "GameObject_Cashew_X_SegmentManager", true, "armageddon"},
 		{"13.08", "Ability_BountyHunter_4_WolfHoundBendable", false, ""},
 		{"13.09", "GameObject_Smonk_NewSmoke", true, "ruse"},
-		{"13.10", "GameObject_Smonk_NewSmoke", false, ""},
+		{"13.10", "GameObject_Smonk_NewSmoke", true, "ruse"},
+		{"13.12", "GameObject_Smonk_NewSmoke", false, ""},
 	}
 
 	for _, test := range tests {
 		t.Run(test.build+"/"+test.class, func(t *testing.T) {
 			build, ok := utilityBuildNumber(test.build)
 			entry, found := utilityCatalog[test.class]
-			got := ok && build >= entry.minBuild && build <= 1309 && found
+			got := ok && build >= entry.minBuild &&
+				isSupportedUtilityBuild(build) && found
 			if got != test.want {
 				t.Fatalf("catalog inclusion = %v, want %v", got, test.want)
 			}
@@ -3243,7 +3245,7 @@ func TestParseRawReplicatedMovementPosition(t *testing.T) {
 func TestScanUtilitiesOmitsUnsupportedBuildsWithoutFailing(t *testing.T) {
 	utilities, warnings, err := scanUtilities(
 		t.TempDir(),
-		"13.10",
+		"13.12",
 		1000,
 		[]roundWindow{{StartMS: 0, EndMS: 1000}},
 		nil,
@@ -3270,7 +3272,7 @@ func TestScanUtilitiesAcceptsLatestSupportedBuild(t *testing.T) {
 	}
 	utilities, warnings, err := scanUtilities(
 		dir,
-		"13.09",
+		"13.11",
 		1000,
 		[]roundWindow{{StartMS: 0, EndMS: 1000}},
 		nil,

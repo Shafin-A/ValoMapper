@@ -529,7 +529,7 @@ func TestIntegrationRealReplay(t *testing.T) {
 // at least one catalogued class for the replay build.
 func utilityAbilitySupportedByBuild(build, ability string) bool {
 	buildNumber, ok := utilityBuildNumber(build)
-	if !ok || buildNumber < 1300 || buildNumber > 1309 {
+	if !ok || !isSupportedUtilityBuild(buildNumber) {
 		return false
 	}
 	for _, entry := range utilityCatalog {
