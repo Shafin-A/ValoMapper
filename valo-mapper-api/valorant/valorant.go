@@ -80,7 +80,7 @@ var agentRolesByName = func() map[string]string {
 	return roles
 }()
 
-// SupportedBuilds is VRFKit v0.5.1's verified build set. A replay whose
+// SupportedBuilds is VRFKit v0.8.0's verified build set. A replay whose
 // release is not here is rejected with unsupported_build rather than guessed.
 var SupportedBuilds = map[string]struct{}{
 	"11.06": {},
@@ -110,6 +110,7 @@ var SupportedBuilds = map[string]struct{}{
 	"13.08": {},
 	"13.09": {},
 	"13.10": {},
+	"13.11": {},
 }
 
 var releasePattern = regexp.MustCompile(`release-(\d+\.\d+)`)

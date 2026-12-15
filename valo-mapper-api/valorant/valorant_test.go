@@ -46,6 +46,9 @@ func TestParseBuild(t *testing.T) {
 	if !IsSupportedBuild("13.10") {
 		t.Error("13.10 should be supported")
 	}
+	if !IsSupportedBuild("13.11") {
+		t.Error("13.11 should be supported")
+	}
 	if IsSupportedBuild("13.99") {
 		t.Error("13.99 should not be supported")
 	}

@@ -5,8 +5,8 @@
 #   docker build --target vrfkit -t vrfkit-pinned .
 FROM rust:1.86-bookworm AS vrfkit
 
-ARG VRFKIT_VERSION=v0.5.1
-ARG VRFKIT_SHA256=16c43577ab47404c87151064447020aaba35c442f194fd9940cc8db25ab5e679
+ARG VRFKIT_VERSION=v0.8.0
+ARG VRFKIT_SHA256=4df63f93374160d964b561446b192c09339e61a3d1a4be5460f0d98fd3f79add
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git patch \

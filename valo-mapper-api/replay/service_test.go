@@ -191,7 +191,7 @@ func TestServiceParseSyntheticReplay(t *testing.T) {
 		t.Errorf("round 2 events = %+v", second.EventLog)
 	}
 
-	if ParserVersion != "72+vrfkit.0.5.1" {
+	if ParserVersion != "73+vrfkit.0.8.0" {
 		t.Errorf("parser version = %q, want the current normalizer version", ParserVersion)
 	}
 
