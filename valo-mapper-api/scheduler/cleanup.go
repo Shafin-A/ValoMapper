@@ -52,6 +52,12 @@ const deadRegistrationCleanupQuery = `
 		WHERE sm.owner_user_id = u.id OR sm.member_user_id = u.id
 	)`
 
+const imageCleanupGracePeriod = 24 * time.Hour
+
+func imageCleanupCutoff(now time.Time) time.Time {
+	return now.UTC().Add(-imageCleanupGracePeriod)
+}
+
 func NewCleanupScheduler(db *pgxpool.Pool, interval time.Duration) *CleanupScheduler {
 	cleanupQuery := `
 		DELETE FROM lobbies l
@@ -188,7 +194,8 @@ func (cs *CleanupScheduler) runImageObjectCleanup(ctx context.Context) {
 		return
 	}
 
-	bucketKeys, err := storage.DefaultClient.ListObjectKeys(ctx, "images/")
+	cutoff := imageCleanupCutoff(time.Now())
+	bucketKeys, err := storage.DefaultClient.ListObjectKeysOlderThan(ctx, "images/", cutoff)
 	if err != nil {
 		slog.Error("failed to list image objects from tigris", "error", err)
 		return

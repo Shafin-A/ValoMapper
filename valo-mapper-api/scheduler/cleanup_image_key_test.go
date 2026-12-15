@@ -1,6 +1,9 @@
 package scheduler
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestExtractImageObjectKey(t *testing.T) {
 	tests := []struct {
@@ -51,5 +54,14 @@ func TestExtractImageObjectKey(t *testing.T) {
 				t.Fatalf("key mismatch: got %q, want %q", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestImageCleanupCutoffUsesGracePeriod(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	want := now.Add(-imageCleanupGracePeriod)
+
+	if got := imageCleanupCutoff(now); !got.Equal(want) {
+		t.Fatalf("cutoff mismatch: got %v, want %v", got, want)
 	}
 }

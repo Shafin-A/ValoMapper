@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
@@ -27,6 +28,7 @@ type Client interface {
 	UploadImage(ctx context.Context, key string, data io.Reader, contentType string, contentLength int64) (string, error)
 	GetImage(ctx context.Context, key string) (io.ReadCloser, string, error)
 	ListObjectKeys(ctx context.Context, prefix string) ([]string, error)
+	ListObjectKeysOlderThan(ctx context.Context, prefix string, cutoff time.Time) ([]string, error)
 	DeleteObjects(ctx context.Context, keys []string) error
 }
 
@@ -124,6 +126,29 @@ func (t *TigrisClient) ListObjectKeys(ctx context.Context, prefix string) ([]str
 
 		for _, obj := range page.Contents {
 			if obj.Key != nil && *obj.Key != "" {
+				keys = append(keys, *obj.Key)
+			}
+		}
+	}
+
+	return keys, nil
+}
+
+func (t *TigrisClient) ListObjectKeysOlderThan(ctx context.Context, prefix string, cutoff time.Time) ([]string, error) {
+	paginator := s3.NewListObjectsV2Paginator(t.s3, &s3.ListObjectsV2Input{
+		Bucket: aws.String(t.bucket),
+		Prefix: aws.String(prefix),
+	})
+
+	keys := make([]string, 0)
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("ListObjectsV2: %w", err)
+		}
+
+		for _, obj := range page.Contents {
+			if obj.Key != nil && *obj.Key != "" && obj.LastModified != nil && obj.LastModified.Before(cutoff) {
 				keys = append(keys, *obj.Key)
 			}
 		}
