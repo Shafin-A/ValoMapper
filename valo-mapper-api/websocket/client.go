@@ -83,9 +83,9 @@ func (c *Client) ReadPump() {
 		}
 
 		if msg.Type == MessageTypeCursorMove {
-			msg.Data["userId"] = c.id
-			msg.Data["username"] = c.username
-			msg.Data["color"] = c.color
+			if !addCursorIdentity(msg, c) {
+				continue
+			}
 
 			msgBytes, err := msg.Marshal()
 			if err != nil {
@@ -102,6 +102,18 @@ func (c *Client) ReadPump() {
 			return
 		}
 	}
+
+}
+
+func addCursorIdentity(msg *Message, client *Client) bool {
+	if msg == nil || msg.Data == nil {
+		return false
+	}
+
+	msg.Data["userId"] = client.id
+	msg.Data["username"] = client.username
+	msg.Data["color"] = client.color
+	return true
 }
 
 func (c *Client) broadcast(message []byte) bool {

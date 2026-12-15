@@ -31,3 +31,29 @@ func TestDefaultAllowedOriginsIncludeWWW(t *testing.T) {
 		t.Fatal("www origin should be allowed by default")
 	}
 }
+
+func TestAddCursorIdentityRejectsNilData(t *testing.T) {
+	client := &Client{id: "client", username: "Alice", color: "#fff"}
+	msg := &Message{Type: MessageTypeCursorMove}
+
+	if addCursorIdentity(msg, client) {
+		t.Fatal("nil cursor data should be rejected")
+	}
+}
+
+func TestAddCursorIdentityAddsClientValues(t *testing.T) {
+	client := &Client{id: "client", username: "Alice", color: "#fff"}
+	msg := &Message{
+		Type: MessageTypeCursorMove,
+		Data: map[string]any{"x": 10, "y": 20},
+	}
+
+	if !addCursorIdentity(msg, client) {
+		t.Fatal("valid cursor data should be accepted")
+	}
+	if msg.Data["userId"] != client.id ||
+		msg.Data["username"] != client.username ||
+		msg.Data["color"] != client.color {
+		t.Fatalf("cursor identity was not added: %#v", msg.Data)
+	}
+}
